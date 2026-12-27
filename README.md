@@ -325,3 +325,6 @@ with the documented criteria, not real-world accuracy.
 # Phase 3 evidence-grounded agents
 
 Completed audit reports expose `GET /api/audits/{id}/recommendations`, `POST /api/audits/{id}/assistant` with `{"question":"Which issues should I fix first?"}`, and optional `POST /api/audits/{id}/recommendations/enhance`. The dashboard shows agent status, an estimated action plan, evidence-linked recommendations, filters, and an audit assistant. All features work without an API key. See [agent architecture and LLM configuration](docs/AGENT_ARCHITECTURE.md).
+# Phase 4 interface
+
+The frontend now provides a dark-first, optional light-mode workspace, a lightweight canvas intelligence sphere, responsive navigation, coverage-aware score gauges, sortable findings, an evidence-linked action plan and a conversational audit assistant. The landing URL field hands its validated address to the existing audit form. See [frontend architecture and design system](docs/FRONTEND_DESIGN.md) and the [desktop landing](docs/screenshots/phase4-landing-desktop.png) and [dashboard](docs/screenshots/phase4-dashboard-desktop.png) screenshots. No additional runtime dependency is required.

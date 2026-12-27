@@ -1,13 +1,14 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError, type PublicConfig } from "../api";
 import { ErrorPanel } from "../components/ui";
 import { precheckAuditUrl } from "../lib/url";
 
 export function NewAudit() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [config, setConfig] = useState<PublicConfig | null>(null);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(() => searchParams.get("url")?.slice(0, 2048) ?? "");
   const [maxPages, setMaxPages] = useState(4);
   const [externalCorroboration, setExternalCorroboration] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);

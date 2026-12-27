@@ -6,7 +6,7 @@ import { AgentPanel } from "../components/AgentPanel";
 import { FindingsExplorer } from "../components/FindingsExplorer";
 import { ProgressStepper } from "../components/ProgressStepper";
 import { ExecutionNotice, ReadinessPanel, SeverityPanel } from "../components/ReportSummary";
-import { ErrorPanel, NewAuditLink, Spinner, StatusBadge } from "../components/ui";
+import { ErrorPanel, NewAuditLink, PageSkeleton, Spinner, StatusBadge } from "../components/ui";
 import { consentLabel, formatDateTime, formatDuration } from "../lib/format";
 
 const FAILURE_COPY: Record<string, string> = {
@@ -74,7 +74,7 @@ export function AuditDetail() {
   }
 
   if (error && !audit) return <ErrorPanel error={error} title="Could not load this audit" />;
-  if (!audit) return <Spinner label="Loading audit" />;
+  if (!audit) return <PageSkeleton label="Loading audit" />;
 
   return (
     <div className="stack">

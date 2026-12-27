@@ -47,3 +47,6 @@ Phase 3 remains pending the verified Phase 2.5 GitHub backup.
 # Phase 3 implementation — 2026-12-27
 
 The canonical D: repository now contains bounded evidence specialists, the orchestration and report-composition pipeline, an optional structured Gemini/Ollama step enhancer, a deterministic audit assistant, API endpoints, dashboard controls, and JSON/PDF action-plan export. No model key is configured in this environment, so live Gemini/Ollama behavior is unverified. Final regression results are recorded in `TEST_REPORT.md`; Git history records the backup.
+# Phase 4 interface work — 2026-12-28
+
+The canonical D: repository now has a dark-first landing page and dashboard, optional light mode, a bounded canvas sphere, responsive workspace navigation, measured score gauges, sortable findings, detailed agent cards and an in-page assistant transcript. The backend and API contracts are unchanged. Browser screenshots and final GitHub backup status are recorded after visual verification.

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, type AuditStatus, type Severity } from "../api";
 import { STATUS_LABEL } from "../lib/format";
@@ -40,6 +40,16 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
       <span className="spinner" aria-hidden="true" /> {label}…
     </span>
   );
+}
+
+export function PageSkeleton({ label = "Loading content" }: { label?: string }) {
+  return <div className="page-skeleton" role="status" aria-label={label}><div /><div /><div /></div>;
+}
+
+export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return <span className="info-tip"><button type="button" aria-label={label} aria-describedby={id}>ⓘ</button>
+    <span id={id} role="tooltip">{children}</span></span>;
 }
 
 export function ErrorPanel({ error, title = "Something went wrong" }: { error: unknown; title?: string }) {

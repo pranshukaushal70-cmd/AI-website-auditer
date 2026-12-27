@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, hasReport, type Audit, type AuditStatus } from "../api";
-import { EmptyState, ErrorPanel, NewAuditLink, Spinner, StatusBadge } from "../components/ui";
+import { EmptyState, ErrorPanel, NewAuditLink, PageSkeleton, StatusBadge } from "../components/ui";
 import { consentLabel, formatDateTime, STATUS_LABEL } from "../lib/format";
 
 const PAGE = 20;
@@ -58,7 +58,7 @@ export function History() {
           <div />
           <button className="btn" onClick={compare} disabled={selected.length !== 2}>Compare selected ({selected.length}/2)</button>
         </div>
-        {error !== null ? <ErrorPanel error={error} title="Could not load history" /> : !data ? <Spinner /> : data.items.length === 0 ? (
+        {error !== null ? <ErrorPanel error={error} title="Could not load history" /> : !data ? <PageSkeleton label="Loading history" /> : data.items.length === 0 ? (
           <EmptyState title="No audits match">{query || status ? "Try clearing the filters." : "Run an audit to start the history."}</EmptyState>
         ) : (
           <>

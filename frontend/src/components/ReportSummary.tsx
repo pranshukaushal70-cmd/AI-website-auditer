@@ -1,6 +1,7 @@
 import type { Audit, Category, EngineReport } from "../api";
 import { BAND_LABEL, CATEGORY_LABEL, CHECK_LABEL, SEVERITY_ORDER } from "../lib/format";
 import { Bar } from "./ui";
+import { ScoreGauge } from "./ScoreGauge";
 
 export function ReadinessPanel({ report }: { report: EngineReport }) {
   const r = report.readiness;
@@ -9,10 +10,9 @@ export function ReadinessPanel({ report }: { report: EngineReport }) {
     <section className="panel" aria-labelledby="readiness-heading">
       <div className="eyebrow">Internal diagnostic index</div>
       <h2 id="readiness-heading" className="sr-only">Readiness index</h2>
-      <div className="score">
-        <span className="score-value">{r.score.toFixed(1)}</span>
-        <span className="score-scale">/ 100 · {BAND_LABEL[r.band] ?? r.band}</span>
-      </div>
+      <div className="readiness-hero"><ScoreGauge value={r.score} label="Readiness index" />
+        <div><div className="score-scale">AI READINESS INDEX</div><div className="readiness-band">{BAND_LABEL[r.band] ?? r.band}</div>
+          <p className="small muted">Based on observed defects in the deterministic audit.</p></div></div>
       <div className="stack">
         {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
           <div className="dimension" key={c}>

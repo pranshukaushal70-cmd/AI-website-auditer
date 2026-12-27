@@ -40,3 +40,6 @@ Typed check evidence, additive category scoring, sampled broken-link/exact-dupli
 # Phase 4 proposed work
 
 Refine the dashboard's visual system and mobile layouts; expand accessible keyboard and screen-reader flows; add richer audit comparison and progress views; evaluate recommendation quality on independently labelled real-site audits when public-site network access is available; and run controlled provider integration checks with an operator-supplied key. Keep the deterministic engine as the source of measured findings and reserve deployment for explicit authorization.
+# Phase 5 proposed work
+
+Run independent real-site evaluations when outbound network access is available; expand accessibility auditing with automated and manual assistive-technology checks; add persisted assistant conversations only if users need cross-session history; and evaluate provider-generated implementation steps against a labelled, evidence-grounded rubric. Consider deployment and authentication only after an explicit request and a separate security design review.
