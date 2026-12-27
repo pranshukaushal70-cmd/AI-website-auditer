@@ -42,3 +42,6 @@ See `SECURITY.md`, `API_REFERENCE.md`, and the four `skills/*/SKILL.md` files fo
 ## Phase 2 additive path
 
 The report composer now records typed stage checks next to the legacy finding list. The backend computes `intelligence-v1` from those checks on read and export, so no SQLite schema migration is required and older reports remain readable with unassessed scores. React displays the six category diagnostics, evidence coverage, confidence, unavailable checks and expandable check explanations. The technical stage adds sampled link, exact duplicate, Open Graph and opt-in experimental `llms.txt` signals using its existing bounded/robots/URL-safe fetch path. See `PHASE2_SCORING.md` for scoring and evidence limits.
+# Phase 3 addition
+
+`backend/brand_platform/agents.py` reads stored typed checks without changing the four-stage deterministic engine. Six evidence specialists, a master orchestrator, a recommendation agent, and a report composer produce an on-demand action plan. `llm.py` optionally enhances curated remediation steps through Gemini or loopback Ollama with structured JSON validation and deterministic fallback. The assistant is a fixed evidence-referencing response path. The frontend `AgentPanel` displays the action plan and assistant. See `AGENT_ARCHITECTURE.md`.

@@ -79,3 +79,6 @@ curl -s localhost:8000/api/audits/<id>
 curl -s localhost:8000/api/audits/<id>/findings
 curl -s -o report.pdf localhost:8000/api/audits/<id>/report.pdf
 ```
+# Phase 3 endpoints
+
+`GET /api/audits/{id}/recommendations` derives the deterministic agent status, recommendations, and estimated roadmap from the stored report. `POST /api/audits/{id}/recommendations/enhance` optionally enhances up to a configured number of implementation steps with Gemini or Ollama, falling back if unavailable. `POST /api/audits/{id}/assistant` accepts `{"question":"..."}` (3–500 characters) and returns an answer with check-ID citations. All require a completed report; otherwise the API returns 409. The JSON export adds `agent_analysis`, and the PDF includes the deterministic action plan. Existing fields and endpoints remain available.

@@ -20,3 +20,10 @@ def test_audit_exposes_typed_checks_and_intelligence(make_client, fixture_site):
     assert intelligence["model"] == "intelligence-v1"
     assert set(intelligence["categories"]) == {"geo", "aeo", "technical_seo", "content_quality", "trust_credibility", "accessibility"}
     assert client.get(f"/api/audits/{audit_id}/report.json").json()["intelligence_v1"] == intelligence
+    recommendations = client.get(f"/api/audits/{audit_id}/recommendations")
+    assert recommendations.status_code == 200
+    assert recommendations.json()["progress"]["completed"] == recommendations.json()["progress"]["total"]
+    assert client.post(f"/api/audits/{audit_id}/assistant", json={"question": "What should I fix first?"}).status_code == 200
+    assert client.post(f"/api/audits/{audit_id}/assistant", json={"question": "x"}).status_code == 422
+    assert client.get(f"/api/audits/{audit_id}/report.json").json()["agent_analysis"]["model"] == "agents-v1"
+    assert client.get(f"/api/audits/{audit_id}/report.pdf").content.startswith(b"%PDF")

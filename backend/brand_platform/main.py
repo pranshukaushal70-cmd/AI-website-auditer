@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, intelligence, readiness
+from . import __version__, agents, intelligence, llm, readiness
 from .compare import compare_runs
 from .config import Settings
 from .db import Database
@@ -27,7 +27,7 @@ from .pdf_report import render_pdf
 from .prioritization import MODEL_VERSION
 from .retention import RetentionScheduler
 from .runner import AdmissionError, JobManager, engine_version
-from .schemas import Audit, AuditList, AuditStatus, CreateAuditRequest, FindingList, PublicConfig
+from .schemas import AssistantQuestion, Audit, AuditList, AuditStatus, CreateAuditRequest, FindingList, PublicConfig
 from .urlsafety import UnsafeURLError, validate_audit_url
 
 log = logging.getLogger("brand_platform.api")
@@ -120,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db = Database(settings.db_path)
         app.state.jobs = JobManager(settings, app.state.db)
         app.state.rate_limiter = CreationRateLimiter(limit=settings.creation_rate_limit)
+        app.state.assistant_limiter = CreationRateLimiter(limit=20)
         # Retention runs only when a policy is configured; it never blocks startup and stops before the job runner.
         app.state.retention = RetentionScheduler(app.state.db, settings.retention_days) if settings.retention_days else None
         if app.state.retention:
@@ -286,6 +287,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                     intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
                                                                severity_penalties=settings.intelligence_penalties))
 
+    @app.get("/api/audits/{audit_id}/recommendations")
+    def get_recommendations(audit_id: str, request: Request):
+        audit = load_audit(request, audit_id)
+        return agents.MasterOrchestratorAgent().run(load_report(request, audit), audit["url"])
+
+    @app.post("/api/audits/{audit_id}/recommendations/enhance")
+    def enhance_recommendations(audit_id: str, request: Request):
+        audit = load_audit(request, audit_id)
+        if not request.app.state.assistant_limiter.allow(request.client.host if request.client else "unknown"):
+            raise ApiError(429, "rate_limited", "Too many AI requests from this address.")
+        result = agents.MasterOrchestratorAgent().run(load_report(request, audit), audit["url"])
+        enhanced = llm.enhance(result["recommendations"])
+        result.update(enhanced)
+        return result
+
+    @app.post("/api/audits/{audit_id}/assistant")
+    def ask_assistant(audit_id: str, body: AssistantQuestion, request: Request):
+        audit = load_audit(request, audit_id)
+        if not request.app.state.assistant_limiter.allow(request.client.host if request.client else "unknown"):
+            raise ApiError(429, "rate_limited", "Too many assistant questions from this address.")
+        return agents.answer_question(load_report(request, audit), audit["url"], body.question)
+
     @app.get("/api/audits/{audit_id}/report.json")
     def export_json(audit_id: str, request: Request):
         audit = load_audit(request, audit_id)
@@ -293,6 +316,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         findings = db(request).get_findings(audit_id)
         payload = {"export_format": "brand-ai-readiness/1", "audit": audit, "report": report,
                    "prioritised_findings": findings, "readiness_v2": readiness.compute(findings, report),
+                   "agent_analysis": agents.MasterOrchestratorAgent().run(report, audit["url"]),
                    "intelligence_v1": intelligence.compute(report,
                        intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
                                                   severity_penalties=settings.intelligence_penalties))}
@@ -302,7 +326,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_pdf(audit_id: str, request: Request):
         audit = load_audit(request, audit_id)
         report = load_report(request, audit)
-        pdf = render_pdf(audit, report, db(request).get_findings(audit_id))
+        pdf = render_pdf(audit, report, db(request).get_findings(audit_id),
+                         agents.MasterOrchestratorAgent().run(report, audit["url"]))
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="audit-{audit["host"]}-{audit_id[:8]}.pdf"'})
 

@@ -19,6 +19,11 @@ class CreateAuditRequest(BaseModel):
                     "to compare public facts. Off unless explicitly set to true.")
 
 
+class AssistantQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=3, max_length=500)
+
+
 class Audit(BaseModel):
     id: str
     url: str

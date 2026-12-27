@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, hasReport, isActive, type Audit, type EngineReport, type Finding, type Intelligence } from "../api";
 import { IntelligencePanel } from "../components/IntelligencePanel";
+import { AgentPanel } from "../components/AgentPanel";
 import { FindingsExplorer } from "../components/FindingsExplorer";
 import { ProgressStepper } from "../components/ProgressStepper";
 import { ExecutionNotice, ReadinessPanel, SeverityPanel } from "../components/ReportSummary";
@@ -133,6 +134,7 @@ export function AuditDetail() {
             <SeverityPanel audit={audit} report={report} />
           </div>
           {intelligence && <IntelligencePanel intelligence={intelligence} report={report} />}
+          <AgentPanel auditId={audit.id} />
           {(report.scope.audited_urls?.length ?? 0) > 0 && (
             <details className="panel small">
               <summary>Audited pages ({report.scope.audited_urls!.length})</summary>

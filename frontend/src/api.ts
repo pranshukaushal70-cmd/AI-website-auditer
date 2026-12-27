@@ -121,6 +121,22 @@ export interface Intelligence {
   method: string;
 }
 
+export interface AgentRecommendation {
+  id: string; check_id: string; category: string; issue: string; evidence: string; source_url: string;
+  severity: Severity; confidence: number; expected_benefit: string; implementation_difficulty: string; estimated_effort: string;
+  implementation_steps: string[]; example: string | null; verification_method: string; dependencies: string[];
+  ai_generated_steps?: boolean;
+}
+
+export interface AgentAnalysis {
+  model: string; provider: string; status?: string; agent_status: Record<string, string>;
+  progress: { completed: number; total: number }; recommendations: AgentRecommendation[];
+  action_plan: { groups: Record<string, { recommendation_id: string; estimated_effort: string; dependencies: string[] }[]>; note: string };
+  evidence_note: string; token_usage?: { input: number; output: number };
+}
+
+export interface AssistantAnswer { answer: string; citations: string[] }
+
 export interface CompareItem {
   fingerprint: string;
   title: string;
@@ -224,6 +240,10 @@ export const api = {
   findings: (id: string) => request<{ items: Finding[]; total: number }>(`/audits/${encodeURIComponent(id)}/findings`),
   report: (id: string) => request<{ audit: Audit; report: EngineReport; intelligence?: Intelligence }>(`/audits/${encodeURIComponent(id)}/report`),
   intelligence: (id: string) => request<Intelligence>(`/audits/${encodeURIComponent(id)}/intelligence`),
+  recommendations: (id: string) => request<AgentAnalysis>(`/audits/${encodeURIComponent(id)}/recommendations`),
+  enhanceRecommendations: (id: string) => request<AgentAnalysis>(`/audits/${encodeURIComponent(id)}/recommendations/enhance`, { method: "POST" }),
+  askAssistant: (id: string, question: string) => request<AssistantAnswer>(`/audits/${encodeURIComponent(id)}/assistant`,
+    { method: "POST", body: JSON.stringify({ question }) }),
   compare: (base: string, target: string) =>
     request<CompareResult>(`/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`),
   exportUrl: (id: string, format: "json" | "pdf") => `${BASE}/audits/${encodeURIComponent(id)}/report.${format}`,

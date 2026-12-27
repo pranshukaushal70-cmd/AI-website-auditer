@@ -37,3 +37,6 @@ Release gates: repeatable offline fixtures; measured detector quality; passing A
 ## Phase 2 implementation checkpoint
 
 Typed check evidence, additive category scoring, sampled broken-link/exact-duplicate/Open Graph signals, and optional `llms.txt` discovery have been implemented in the D: temporary worktree. These are bounded diagnostic additions, not complete GEO/AEO/SEO coverage. Further Phase 3 work should prioritize a larger independently annotated dataset, page-level source/provenance fields, safe rendering isolation, near-duplicate and fuller internal-link sampling, entity/topic coverage, performance measurement, and calibration of scores against observed outcomes. Authentication and a durable multi-user data model remain prerequisites for public deployment.
+# Phase 4 proposed work
+
+Refine the dashboard's visual system and mobile layouts; expand accessible keyboard and screen-reader flows; add richer audit comparison and progress views; evaluate recommendation quality on independently labelled real-site audits when public-site network access is available; and run controlled provider integration checks with an operator-supplied key. Keep the deterministic engine as the source of measured findings and reserve deployment for explicit authorization.

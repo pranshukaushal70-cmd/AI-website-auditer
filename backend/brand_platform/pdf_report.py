@@ -73,7 +73,7 @@ def _severity_chart(counts: dict) -> Drawing:
     return drawing
 
 
-def render_pdf(audit: dict, report: dict, findings: list[dict]) -> bytes:
+def render_pdf(audit: dict, report: dict, findings: list[dict], agent_analysis: dict | None = None) -> bytes:
     s = _styles()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
@@ -145,6 +145,17 @@ def render_pdf(audit: dict, report: dict, findings: list[dict]) -> bytes:
                      Paragraph(_t(factors), s["small"])])
     if len(rows) > 1:
         story.append(_table(rows, [8 * mm, 72 * mm, 18 * mm, 14 * mm, 62 * mm]))
+
+    if agent_analysis is not None:
+        story.append(Paragraph("Evidence-grounded action plan", s["h2"]))
+        story.append(Paragraph(_t(agent_analysis["action_plan"]["note"]), s["small"]))
+        for rec in agent_analysis["recommendations"][:15]:
+            story.append(Paragraph(_t(f"{rec['severity'].capitalize()}: {rec['issue']} ({rec['check_id']})"), s["h3"]))
+            story.append(Paragraph("<b>Evidence:</b> " + _t(rec["evidence"], 500), s["small"]))
+            story.append(Paragraph("<b>Source:</b> " + _t(rec["source_url"], 300), s["small"]))
+            story.append(Paragraph("<b>Next step:</b> " + _t(rec["implementation_steps"][0], 400), s["small"]))
+        if not agent_analysis["recommendations"]:
+            story.append(Paragraph("No verified failed checks with sufficient evidence.", s["small"]))
 
     story.append(Paragraph("Finding details", s["h2"]))
     for f in defects + proactive:

@@ -322,3 +322,6 @@ with the documented criteria, not real-world accuracy.
   `verify_marketplace.py`, `skills/`, `tests/`, `examples/`, never `.venv/`, `frontend/node_modules/`, `backend/`,
   `frontend/`, `evaluation/` or `.github/`. These files now include the session-1 engine fixes (`docs/CHANGE_LOG.md`);
   the byte-for-byte original is the ZIP that was submitted.
+# Phase 3 evidence-grounded agents
+
+Completed audit reports expose `GET /api/audits/{id}/recommendations`, `POST /api/audits/{id}/assistant` with `{"question":"Which issues should I fix first?"}`, and optional `POST /api/audits/{id}/recommendations/enhance`. The dashboard shows agent status, an estimated action plan, evidence-linked recommendations, filters, and an audit assistant. All features work without an API key. See [agent architecture and LLM configuration](docs/AGENT_ARCHITECTURE.md).
