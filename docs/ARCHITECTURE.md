@@ -1,0 +1,44 @@
+# Architecture — verified source map
+
+## Components
+
+| Layer | Implementation | Role |
+|---|---|---|
+| Frontend | React 18, TypeScript 5, Vite 5, React Router | Audit submission and results, progress, history, comparisons |
+| API | FastAPI, Pydantic, Uvicorn | Validation, local-only HTTP boundary, job control, reads and exports |
+| Runner | `backend/brand_platform/runner.py` | Bounded subprocess jobs, progress, cancellation, child environment |
+| Audit engine | Four skills in `skills/` | Technical crawl, trust/freshness, engagement, report composition |
+| Storage | SQLite in `backend/brand_platform/db.py` | Audits, findings, reports, retention log |
+| Scoring/export | `readiness.py`, `prioritization.py`, `compare.py`, `pdf_report.py` | Explainable diagnostic scores, run comparison, PDF |
+| Evaluation | `evaluation/` fixtures and harness | Offline detector labels and metrics |
+
+## Request and data flow
+
+```mermaid
+flowchart LR
+  UI[React UI] -->|JSON /api| API[FastAPI]
+  API --> Guard[Exposure and URL guards]
+  Guard --> Jobs[Job manager]
+  Jobs -->|subprocess| Orch[Audit orchestrator]
+  Orch --> Tech[Technical crawl]
+  Tech --> Trust[Trust and freshness]
+  Tech --> Engage[Engagement]
+  Trust --> Compose[Report composer]
+  Engage --> Compose
+  Compose --> Jobs
+  Jobs --> DB[(SQLite)]
+  DB --> API
+  API --> UI
+```
+
+The technical stage selects representative pages. Trust and engagement use that shared scope. The orchestrator applies per-stage and total time limits and produces a partial report when collection fails. The runner stores the result, normalizes findings, computes `priority-v1` and `readiness-v2`, and exposes JSON/PDF. Wikipedia/Wikidata corroboration is a per-audit opt-in in the platform. Rendering is off for the platform.
+
+## Boundaries and scale
+
+The service binds loopback and refuses remote clients and non-loopback Host headers because it has no authentication. URL admission checks scheme, host, port and public DNS answers; the engine repeats checks on each request/redirect and filters DNS at connect time. A page limit of six, response/time caps, host spacing, queue/concurrency limits, and subprocess isolation bound work. SQLite and the in-process queue are single-node components. Browser rendering and HTTP proxy use remain unsupported for secure server audits. Evidence and readiness scores are diagnostics rather than validated search-engine outcomes.
+
+See `SECURITY.md`, `API_REFERENCE.md`, and the four `skills/*/SKILL.md` files for the detailed contracts.
+
+## Phase 2 additive path
+
+The report composer now records typed stage checks next to the legacy finding list. The backend computes `intelligence-v1` from those checks on read and export, so no SQLite schema migration is required and older reports remain readable with unassessed scores. React displays the six category diagnostics, evidence coverage, confidence, unavailable checks and expandable check explanations. The technical stage adds sampled link, exact duplicate, Open Graph and opt-in experimental `llms.txt` signals using its existing bounded/robots/URL-safe fetch path. See `PHASE2_SCORING.md` for scoring and evidence limits.

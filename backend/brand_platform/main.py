@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, readiness
+from . import __version__, intelligence, readiness
 from .compare import compare_runs
 from .config import Settings
 from .db import Database
@@ -207,7 +207,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             max_queued_jobs=settings.max_queued_jobs, runtime_limit_seconds=settings.runtime_limit_seconds,
                             rendering_enabled=False, priority_model=MODEL_VERSION, engine_version=engine_version(),
                             external_corroboration_available=not settings.offline_corroboration,
-                            retention_days=settings.retention_days)
+                            retention_days=settings.retention_days,
+                            experimental_llms_txt=settings.experimental_llms_txt)
 
     # --- audits -----------------------------------------------------------------------------
 
@@ -267,7 +268,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def get_report(audit_id: str, request: Request):
         audit = load_audit(request, audit_id)
         report = load_report(request, audit)
-        return {"audit": audit, "report": report}
+        return {"audit": audit, "report": report,
+                "intelligence": intelligence.compute(report,
+                    intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
+                                               severity_penalties=settings.intelligence_penalties))}
 
     @app.get("/api/audits/{audit_id}/readiness")
     def get_readiness(audit_id: str, request: Request):
@@ -275,13 +279,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         report = load_report(request, audit)
         return readiness.compute(db(request).get_findings(audit_id), report)
 
+    @app.get("/api/audits/{audit_id}/intelligence")
+    def get_intelligence(audit_id: str, request: Request):
+        audit = load_audit(request, audit_id)
+        return intelligence.compute(load_report(request, audit),
+                                    intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
+                                                               severity_penalties=settings.intelligence_penalties))
+
     @app.get("/api/audits/{audit_id}/report.json")
     def export_json(audit_id: str, request: Request):
         audit = load_audit(request, audit_id)
         report = load_report(request, audit)
         findings = db(request).get_findings(audit_id)
         payload = {"export_format": "brand-ai-readiness/1", "audit": audit, "report": report,
-                   "prioritised_findings": findings, "readiness_v2": readiness.compute(findings, report)}
+                   "prioritised_findings": findings, "readiness_v2": readiness.compute(findings, report),
+                   "intelligence_v1": intelligence.compute(report,
+                       intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
+                                                  severity_penalties=settings.intelligence_penalties))}
         return JSONResponse(payload, headers={"Content-Disposition": f'attachment; filename="audit-{audit["host"]}-{audit_id[:8]}.json"'})
 
     @app.get("/api/audits/{audit_id}/report.pdf")

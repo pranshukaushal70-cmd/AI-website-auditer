@@ -94,6 +94,31 @@ export interface EngineReport {
     note?: string;
   };
   readiness?: { score: number; band: string; dimensions: Record<Category, number>; method: string };
+  checks?: AuditCheck[];
+}
+
+export interface AuditCheck {
+  id: string;
+  category: Category;
+  check: string;
+  status: "passed" | "failed" | "unavailable" | "inconclusive";
+  raw_status: string;
+  severity: Severity | null;
+  confidence: number | null;
+  source_urls: string[];
+  recorded_at: string;
+  provenance: { stage: Category; method: string };
+  evidence: string;
+}
+
+export interface Intelligence {
+  model: string;
+  overall: number | null;
+  categories: Record<string, { score: number | null; assessed: boolean; checks_assessed: number; checks_expected: number;
+    coverage: number; unavailable: string[]; inconclusive: string[]; missing_confidence?: string[];
+    penalties: { check: string; severity: Severity; confidence: number; penalty: number; source_urls: string[] }[] }>;
+  evidence_coverage: { observed: number; unavailable: number; inconclusive: number; mean_confidence: number | null };
+  method: string;
 }
 
 export interface CompareItem {
@@ -197,7 +222,8 @@ export const api = {
   getAudit: (id: string) => request<Audit>(`/audits/${encodeURIComponent(id)}`),
   cancelAudit: (id: string) => request<Audit>(`/audits/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   findings: (id: string) => request<{ items: Finding[]; total: number }>(`/audits/${encodeURIComponent(id)}/findings`),
-  report: (id: string) => request<{ audit: Audit; report: EngineReport }>(`/audits/${encodeURIComponent(id)}/report`),
+  report: (id: string) => request<{ audit: Audit; report: EngineReport; intelligence?: Intelligence }>(`/audits/${encodeURIComponent(id)}/report`),
+  intelligence: (id: string) => request<Intelligence>(`/audits/${encodeURIComponent(id)}/intelligence`),
   compare: (base: string, target: string) =>
     request<CompareResult>(`/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`),
   exportUrl: (id: string, format: "json" | "pdf") => `${BASE}/audits/${encodeURIComponent(id)}/report.${format}`,

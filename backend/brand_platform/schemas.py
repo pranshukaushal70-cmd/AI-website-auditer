@@ -84,3 +84,4 @@ class PublicConfig(BaseModel):
     engine_version: str
     external_corroboration_available: bool  # False when the operator's offline switch disables external lookups
     retention_days: int | None = None  # None: audits are kept indefinitely (retention disabled, the default)
+    experimental_llms_txt: bool = False

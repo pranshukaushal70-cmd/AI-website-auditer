@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, hasReport, isActive, type Audit, type EngineReport, type Finding } from "../api";
+import { api, hasReport, isActive, type Audit, type EngineReport, type Finding, type Intelligence } from "../api";
+import { IntelligencePanel } from "../components/IntelligencePanel";
 import { FindingsExplorer } from "../components/FindingsExplorer";
 import { ProgressStepper } from "../components/ProgressStepper";
 import { ExecutionNotice, ReadinessPanel, SeverityPanel } from "../components/ReportSummary";
@@ -19,6 +20,7 @@ export function AuditDetail() {
   const [audit, setAudit] = useState<Audit | null>(null);
   const [report, setReport] = useState<EngineReport | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [intelligence, setIntelligence] = useState<Intelligence | null>(null);
   const [previous, setPrevious] = useState<Audit | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -32,6 +34,7 @@ export function AuditDetail() {
       if (hasReport(a)) {
         const [r, f, hist] = await Promise.all([api.report(id), api.findings(id), api.listAudits({ host: a.host, limit: 20 })]);
         setReport(r.report);
+        setIntelligence(r.intelligence ?? null);
         setFindings(f.items);
         setPrevious(hist.items.find((x) => x.id !== a.id && hasReport(x) && x.created_at <= a.created_at) ?? null);
       }
@@ -129,6 +132,7 @@ export function AuditDetail() {
             <ReadinessPanel report={report} />
             <SeverityPanel audit={audit} report={report} />
           </div>
+          {intelligence && <IntelligencePanel intelligence={intelligence} report={report} />}
           {(report.scope.audited_urls?.length ?? 0) > 0 && (
             <details className="panel small">
               <summary>Audited pages ({report.scope.audited_urls!.length})</summary>

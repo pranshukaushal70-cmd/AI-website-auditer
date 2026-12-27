@@ -1,0 +1,19 @@
+# Phase 2 evidence and intelligence-v1 scoring
+
+This is an **internal diagnostic**, not a search rank, AI citation probability, or Adobe score. The existing `readiness-v2` score and API fields remain available. `intelligence-v1` is additive and appears in `/api/audits/{id}/intelligence`, the report response and JSON export.
+
+## Evidence contract
+
+The orchestrator adds `report.checks` while preserving every original report field. Each record has a stable stage/check ID, `passed | failed | unavailable | inconclusive` status, raw stage status, severity only for a defect, confidence only for observed pass/fail, explicitly attributed source URLs, UTC recording time, stage/method provenance and a bounded evidence excerpt. `recorded_at` is the audit observation time, not a claim about when the page was published. An empty `source_urls` array means the stage did not attribute the observation to a particular fetched URL; the audit target is still in the report. A category whose crawl gate failed cannot retain a stage's pre-initialized `pass` as an observation. Skipped optional checks are inconclusive, not defects.
+
+The source stages remain the four existing skills. New signals use already sampled pages: confirmed HTTP 404/410 on sampled homepage links, exact substantial body duplicates among sampled pages, homepage title/meta-description presence, and Open Graph title/description presence. They do not assert site-wide link or duplicate coverage. `llms.txt` is off by default; `BRAND_PLATFORM_EXPERIMENTAL_LLMS_TXT=1` enables one same-host, robots-gated, bounded fetch. A reachable Markdown H1 is recorded as an experimental presence signal. Missing or malformed `llms.txt` is inconclusive, never a ranking defect.
+
+## Score calculation
+
+Six category maps are fixed in `backend/brand_platform/intelligence.py`: GEO, AEO, technical SEO, content quality, trust/credibility and accessibility. Each maps to named, observed checks from the original and new stages. Each category starts at 100 and subtracts `severity_penalty × confidence` for observed failed checks. Default penalties are critical 30, high 18, medium 7. Passes carry no penalty. Unavailable and inconclusive checks carry no penalty and cannot become passes. Checks without a numeric confidence are listed but excluded from scoring. A category receives a numeric score only with at least two confidence-bearing observed checks and at least 40% of its mapped checks scored. The overall score is the weighted mean of scored categories only, and is unavailable unless at least three categories are scored.
+
+Default category weights are 1. Operators may set `BRAND_PLATFORM_INTELLIGENCE_WEIGHTS` to a JSON object with all six category keys and positive values at most 100. `BRAND_PLATFORM_INTELLIGENCE_PENALTIES` similarly accepts `critical`, `high`, `medium` values from 0 to 100. Invalid configuration stops startup rather than silently changing scoring. The response includes every weight, penalty, coverage count, unavailable/inconclusive check and traceable penalty record. Scores are comparable across runs only when model version, configuration, check availability and crawl scope are comparable. They have not been calibrated to outcomes.
+
+## Limits and next validation
+
+The labels in `evaluation/fixtures/v2` were hand assigned independently of runtime detector output but have one annotator, eight synthetic cases, and substantial coverage gaps. Their perfect F1 on assessed cases is not evidence of production accuracy. Two held-out `llms.txt` negatives abstain because absence is not a defect. The frozen v1 103-label benchmark stays unchanged and tests different detectors, so its F1 cannot be subtracted from v2 F1. Before production use, add permissioned real sites, a second annotator, cross-site and multi-page cases, threshold tuning on development only, and a genuinely untouched held-out set.

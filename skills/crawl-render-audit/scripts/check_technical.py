@@ -1237,7 +1237,8 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
             "evidence": "",
             "confidence": 0.85,
             "affected_pages": []
-        }
+        },
+        "llms_txt": {"status": "skipped", "evidence": "Experimental discovery is off by default; llms.txt is not a ranking factor.", "affected_pages": []}
     }
     
     # 1. Robots.txt Compliance Check
@@ -1385,6 +1386,9 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
     if robots_info["raw_content"]:
         rp.parse(robots_info["raw_content"].splitlines())
         
+    linked_from_home = {urllib.parse.urljoin(url, link).split('#')[0].rstrip('/') for link in homepage_parser.internal_links}
+    broken_internal = []
+    checked_internal = 0
     for sub_url in crawl_candidates[1:]:
         # Check robots.txt for every candidate URL
         if robots_info["raw_content"] and not rp.can_fetch(AUDIT_BOT_NAME, sub_url):
@@ -1393,6 +1397,11 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
             
         findings["crawl_scope"]["pages_attempted"] += 1
         sub_code, sub_html, sub_headers = fetch(sub_url)
+        if sub_url.split('#')[0].rstrip('/') in linked_from_home:
+            if sub_code in (404, 410):
+                broken_internal.append(sub_url)
+            if sub_code in (200, 404, 410):
+                checked_internal += 1
         sub_redirect=analyze_redirect_chain(sub_url, sub_headers)
         sub_redirect['url']=sub_url
         findings['redirect_checks'].append(sub_redirect)
@@ -1438,6 +1447,63 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
     if canonical_issues:
         findings['canonical_check']={'status':'warning','severity':'high','confidence':0.96,'evidence':f'Inconsistent canonical declarations detected on {len(canonical_issues)} crawled page(s).','affected_pages':[x['url'] for x in canonical_issues]}
     findings['page_graph']={'crawled_pages':len(all_parsers),'inbound_link_counts':inbound,'potential_orphans':orphan_candidates,'evidence':f'{len(orphan_candidates)} sitemap-listed crawled targets have no inbound links from the sampled graph.' if orphan_candidates else 'No potential orphan pages found within the sampled sitemap/crawl graph.'}
+    findings['broken_internal_links'] = {
+        'status': 'warning' if broken_internal else ('pass' if checked_internal else 'inconclusive'),
+        'severity': 'medium', 'confidence': 0.99 if broken_internal else 0.85,
+        'evidence': f'{len(broken_internal)} sampled homepage links returned HTTP 404/410.' if broken_internal else
+                    f'No HTTP 404/410 among {checked_internal} sampled homepage links; this is not a site-wide link check.',
+        'affected_pages': broken_internal,
+    }
+    normalized_bodies = {}
+    duplicates = []
+    for parser in all_parsers:
+        body = ' '.join(' '.join(parser.texts).lower().split())
+        if len(body) >= 200:
+            if body in normalized_bodies:
+                duplicates.append(parser.page_url)
+            else:
+                normalized_bodies[body] = parser.page_url
+    findings['duplicate_content'] = {
+        'status': 'warning' if duplicates else ('pass' if len(normalized_bodies) >= 2 else 'inconclusive'),
+        'severity': 'medium', 'confidence': 0.97,
+        'evidence': f'{len(duplicates)} sampled pages have exactly matching substantial body text.' if duplicates else
+                    'No exact substantial body duplicates among sampled pages; near duplicates were not tested.',
+        'affected_pages': duplicates,
+    }
+    missing_og = [key for key in ('og:title', 'og:description') if not homepage_parser.meta_tags.get(key)]
+    findings['og_metadata'] = {
+        'status': 'warning' if missing_og else 'pass', 'severity': 'medium', 'confidence': 0.98,
+        'evidence': 'Missing Open Graph fields on the sampled homepage: ' + ', '.join(missing_og) + '.' if missing_og else
+                    'The sampled homepage declares og:title and og:description; social previews were not rendered.',
+        'affected_pages': [url] if missing_og else [],
+    }
+    missing_meta = []
+    if not homepage_parser.title.strip():
+        missing_meta.append('title')
+    if not homepage_parser.meta_tags.get('description', '').strip():
+        missing_meta.append('meta description')
+    findings['metadata_check'] = {
+        'status': 'warning' if missing_meta else 'pass', 'severity': 'medium', 'confidence': 0.98,
+        'evidence': 'Missing homepage metadata: ' + ', '.join(missing_meta) + '.' if missing_meta else
+                    'Sampled homepage has a title and meta description; relevance and snippet display were not verified.',
+        'affected_pages': [url] if missing_meta else [],
+    }
+    if os.environ.get('BRAND_AUDIT_CHECK_LLMS_TXT') == '1':
+        llms_url = base_url + '/llms.txt'
+        if robots_info['raw_content'] and not rp.can_fetch(AUDIT_BOT_NAME, llms_url):
+            findings['llms_txt'] = {'status': 'unavailable', 'evidence': 'robots.txt disallows llms.txt; no request was made.', 'affected_pages': []}
+        else:
+            code, body, _ = fetch(llms_url)
+            if code == 200 and body.strip():
+                valid = len(body) <= 65536 and bool(re.search(r'(?m)^#\s+\S', body))
+                status = 'pass' if valid else 'inconclusive'
+                evidence = 'llms.txt is reachable and has a Markdown H1.' if valid else 'llms.txt is reachable but has no Markdown H1 or exceeds 64 KiB.'
+            elif code in (404, 410):
+                status, evidence = 'inconclusive', 'No llms.txt was found; its absence is not a ranking defect.'
+            else:
+                status, evidence = 'unavailable', f'llms.txt could not be checked (HTTP {code}).'
+            findings['llms_txt'] = {'status': status, 'evidence': evidence + ' Experimental discovery only; no ranking effect is assumed.',
+                                    'affected_pages': [llms_url] if status == 'pass' else []}
     findings['fact_parity']={'status':'warning' if page_fact_mismatches else 'pass','severity':'high','confidence':0.93 if page_fact_mismatches else 0.9,'mismatches':page_fact_mismatches,'evidence':f'Found visible-vs-structured fact mismatches on {len(page_fact_mismatches)} crawled page(s).' if page_fact_mismatches else 'Visible high-value facts are consistent with structured data where both expose the same fact types across sampled pages.','affected_pages':[x['url'] for x in page_fact_mismatches]}
 
     # 5. JS-Render Gap Evaluation
@@ -1477,7 +1543,8 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
                         rendered_pages.append((target,body)); rendered_metrics.append({"url":target,"rendered_text_length":len(body.strip()),"h1_top_px":round(h["y"],1) if h else None,"cta_top_px":round(cb["y"],1) if cb else None,"horizontal_overflow_px":max(0,int(page.evaluate("document.documentElement.scrollWidth-window.innerWidth")))})
                     except Exception as e: js_ev.append(f"Render failed for {target}: {str(e)[:120]}")
                 try:
-                    mobile=context.new_page(viewport={"width":390,"height":844},is_mobile=True); mobile.goto(url,wait_until="domcontentloaded",timeout=8000)
+                    mobile_context=browser.new_context(user_agent=AUDIT_USER_AGENT,viewport={"width":390,"height":844},is_mobile=True)
+                    mobile=mobile_context.new_page(); mobile.goto(url,wait_until="domcontentloaded",timeout=8000)
                     try: mobile.wait_for_load_state("networkidle",timeout=2500)
                     except Exception as e: _record_execution_error("Non-fatal technical check failure", e)
                     ov=max(0,int(mobile.evaluate("document.documentElement.scrollWidth-window.innerWidth"))); mh=mobile.locator("h1").first.bounding_box() if mobile.locator("h1").count() else None
@@ -1485,7 +1552,7 @@ def analyze_technical(url, max_crawl_pages=6, fetch_fn=None):
                     h1_below=bool(mh and mh["y"]>844); cta_below=bool(mcb and mcb["y"]>844)
                     mobile_issue=ov>8 or h1_below or cta_below
                     findings["rendered_mobile"]={"status":"warning" if mobile_issue else "pass","severity":"medium","confidence":0.9,"evidence":f"Mobile viewport 390x844: horizontal overflow {ov}px; H1 top {round(mh['y'],1) if mh else 'not found'}px; primary CTA top {round(mcb['y'],1) if mcb else 'not found'}px; below-fold H1={h1_below}, below-fold CTA={cta_below}.","affected_pages":[url] if mobile_issue else []}
-                    mobile.close()
+                    mobile_context.close()
                 except Exception as e: findings["rendered_mobile"]["evidence"]=f"Mobile rendering unavailable: {str(e)[:160]}"
                 browser.close()
         except Exception as e: playwright_error=str(e)

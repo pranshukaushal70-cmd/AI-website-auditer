@@ -1,0 +1,69 @@
+# Test report — 2026-12-27
+
+Source checkout: clean `main`, commit `64bf024`. Tests used Python 3.12.3 and Node 24.21.0. Existing virtual environment was Python 3.12.3; D: already contained frontend dependencies and a built UI. PowerShell blocks the `npm.ps1` shim, so checks invoked `npm.cmd` directly.
+
+| Check | Actual result |
+|---|---|
+| `python tests/test_all_rubric_cases.py` | 48 passed |
+| `python tests/test_round3_polish.py` | 20 passed |
+| `python tests/test_engine_fixes.py` | 103 passed in 150.475 s |
+| `python verify_marketplace.py` (after mobile-render fix) | Passed all structure, signal, schema, proactive and bundled test-suite checks; local-fixture report had no unavailable checks |
+| `backend: .venv/Scripts/python -m pytest -q -p no:cacheprovider` | 312 passed, 1 skipped in 93.39 s |
+| `backend: .venv/Scripts/python -m ruff check --no-cache . ../evaluation` | Passed |
+| `python evaluation/test_evaluation.py` | 10 passed |
+| `python evaluation/run_evaluation.py --check` | Reproduced committed result: micro F1 0.92, 103 labels |
+| `frontend: npm.cmd run typecheck` | Passed |
+| `frontend: npm.cmd test` in D: | Blocked: Vite could not write a temporary config beside `vite.config.ts` (EPERM) |
+| `frontend: npm.cmd test` / `npm.cmd run build` in C: clone with junction to D: node_modules | Blocked: esbuild was denied directory traversal through the junction |
+
+Live API probe: started `python -m brand_platform --port 8011` from the C: clone using the existing D: virtual environment and `BRAND_PLATFORM_DATA_DIR` on C:. Health, config, history and OpenAPI returned 200. Invalid loopback audit URL returned 422. POST of `https://example.com` returned 202; the job ended `partial` with no findings because outbound sockets were denied (`WinError 10013`) and robots.txt could not be read. Findings, JSON and PDF endpoints returned 200. This verifies error reporting and exports, not a full live crawl. The C: clone did not contain `frontend/dist`, so `/` returned 404 as designed for an unbuilt UI. With `BRAND_PLATFORM_FRONTEND_DIST` set to the existing D: build, the root HTML and linked JavaScript asset returned 200 on a second API instance.
+
+The backend suite contains offline fixture end-to-end audits; its pass verifies the complete local engine/API/storage/export path under test conditions. Browser walkthrough, full live-site content audit, hosted CI and public deployment were not verified here.
+
+Headless Chromium loaded the built landing page, navigated to New audit (`Run an audit`) and History (`Audit history`), and History rendered one row from the API. This is a limited UI smoke check, not a full browser test suite.
+
+The first marketplace verifier run passed its assertions but exposed a mobile rendering error in its report (`BrowserContext.new_page()` rejected `viewport`). `check_technical.py` was corrected in the C: clone to set mobile options on `browser.new_context()`. The second verifier report showed `execution.unavailable_checks: []` on its local fixture, and the complete verifier exited 0.
+
+## Phase 1.5 workspace recovery — 2026-12-27
+
+The C: clone and original D: checkout are both at commit `64bf024eb23decb7cea919e6521913aa6c70d75c`. The D: checkout was clean before transfer, its `check_technical.py` matched Git HEAD, and the five intended documents were absent. A normal copy of one document to D: was denied, and the sandbox does not permit elevated filesystem approval. D: remains the primary project path, but the six changes have not been copied there. A verified patch is supplied in the C: clone's `scratch/` directory for the owner to apply in a normal PowerShell session.
+
+| Phase 1.5 check | Actual result |
+|---|---|
+| Frontend Vitest on D: source, with temporary Vite config/cache in `D:\Temp` | 30 passed; exit 0. React Router future-flag and React `act(...)` warnings remain. A first attempt passed assertions but exited 1 when Vitest could not write its cache in D: node_modules; moving the cache to `D:\Temp` resolved that environment issue. |
+| Frontend TypeScript `npm.cmd run typecheck` on D: source | Passed; exit 0 |
+| Frontend production build on D: source | Passed; 47 modules transformed; output in `D:\Temp\brand-ai-readiness-frontend-dist` because the D: checkout is read-only |
+| Backend pytest on D: source | 312 passed, 1 skipped in 91.69 s; exit 0 |
+| Marketplace verifier | Post-fix C: clone run passed all checks in Phase 1. It was not rerun from D: because it writes fixture/report files into its source directory, which is read-only here. D: has not received the fix yet. |
+| Application startup | D: backend and existing built UI started on `http://127.0.0.1:8015/` with SQLite data in `D:\Temp\brand-ai-readiness-phase15-data` |
+| Browser smoke check | Headless Chromium loaded Dashboard, History, and the audit detail for the new example.com run |
+| Public website audit | `https://example.com/`, one-page budget, accepted with 202 and finished `partial`; outbound socket calls to robots.txt failed with `WinError 10013`; no content findings were claimed |
+| Export endpoints | Findings, JSON and PDF returned 200 for that partial audit |
+
+The tested application instance uses the unchanged D: source and the previously built D: frontend assets. The mobile Playwright fix is only in the C: clone until the patch is applied. The API disables rendering, so this does not affect the platform audit probe.
+
+Patch validation: `scratch/phase1_5_transfer.patch` contains exactly the five documents and the Playwright source change. `git apply --check --verbose` passed against the clean D: checkout, and `git apply --reverse --check --verbose` passed against the modified C: clone. Neither check wrote to D:.
+
+## Phase 2 verification — 2026-12-27
+
+Development used `D:\Temp\brand-ai-readiness-phase2`, a local clone of the clean original D: commit with the verified Phase 1 patch applied. The original `D:\Projects\adobe_final_submission round 4\brand-ai-readiness-audit` remained read-only and unchanged. The existing D: virtual environment and frontend dependencies were reused; generated frontend assets and caches stayed in `D:\Temp`.
+
+| Check | Actual result |
+|---|---|
+| Backend pytest, final full suite after Phase 2 integration | 320 passed, 1 skipped in 86.21 s |
+| Marketplace verifier in the Phase 2 worktree | Passed structure, signals, schema, proactive checks and all bundled engine suites; exit 0 |
+| New engine signal tests | 7 passed, including a robots-disallowed `llms.txt` request that was not sent |
+| New evaluation harness tests | 2 passed |
+| Frozen v1 evaluation | Exact committed result reproduced: micro F1 0.92, 103 labels |
+| New v2 synthetic evaluation | Development: TP 5, FP 0, FN 0, TN 5, F1 1.0. Held-out: TP 3, FP 0, FN 0, TN 4, F1 1.0; two `llms.txt` negative cases abstained and were excluded from TN. Eight cases total, one annotator; this perfect figure is not an accuracy claim and is not comparable to v1's different detector set. |
+| Backend/evaluation Ruff | Passed |
+| Frontend TypeScript | Passed |
+| Frontend Vitest | 31 passed, including the new unavailable-evidence display test |
+| Frontend production build | Passed, 48 modules transformed; output in `D:\Temp\phase2-frontend-dist` |
+| Partial live public audit | `https://example.com/` accepted but robots.txt socket access was blocked by sandbox (`WinError 10013`). Audit ended partial. After a fix to typed evidence, the repeated audit recorded zero observed checks and an unassessed overall diagnostic. |
+| Browser smoke | Headless Chromium loaded the new evidence panel for the partial audit and displayed six unassessed categories and their unavailable checks. |
+
+The new evaluation labels are hand-authored separately from detector output, but they are synthetic and not independently adjudicated by a second person. The v2 harness reports abstentions explicitly. Full public-site content accuracy remains unverified because outbound sockets are blocked. The original D: checkout cannot be updated from this sandbox; the Phase 2 patch must be applied in a session with write access.
+# Phase 2.5 verification — 2026-12-27
+
+Checks on the consolidated canonical repository: `pytest backend/tests tests evaluation -q`: 510 passed, 1 skipped in 216.16 s. Frontend Vitest: 31 passed. `npm.cmd run build` (including TypeScript `tsc --noEmit`): passed, 48 modules transformed. Marketplace verifier: passed all structure, signal, schema, proactive, and bundled engine suites. Ruff on backend and evaluation: passed. Frozen v1 evaluation: reproduced micro F1 0.92 across 103 labels. Phase 2 synthetic evaluation: development TP 5/TN 5 and held-out TP 3/TN 4 with two abstentions. A direct request to `https://example.com/robots.txt` could not connect, so public-site content auditing remains unverified in this environment. `git diff --check` passed.

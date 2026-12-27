@@ -1,0 +1,39 @@
+# Development roadmap — proposed work
+
+All items below are planned unless explicitly described as already present in `PROJECT_STATUS.md`.
+
+## Phase 2: reliable local product
+
+1. Expand the labelled evaluation corpus with real, permissioned sites, multi-page cases, a second annotator, and precision/recall by detector. Version the fixtures and acceptance thresholds.
+2. Convert free-text evidence into typed observations: URL, selector, observed value, expected value, fetch/render status, confidence and source timestamp. Keep existing JSON compatibility through versioned adapters.
+3. Extend readiness scoring with calibrated category weights, coverage penalties, uncertainty intervals and sensitivity tests. Keep every penalty traceable to evidence and show when data was unavailable.
+4. Build dedicated GEO/AEO checks: entity consistency, answer extraction, citation-ready passages, FAQ and product answer coverage, and machine-readable facts. Add technical SEO coverage for canonical/indexing, internal links, sitemap quality, structured data and mobile rendering. Measure each detector before surfacing it as a score.
+5. Improve the premium dashboard around job state, evidence drill-down, historical trend charts, comparisons, recommendations and export. Add accessibility and responsive browser tests.
+
+## Phase 3: secure intelligence workflows
+
+6. Add opt-in, provider-agnostic LLM recommendation drafting grounded only in captured evidence. Require citations to observations, validate structured outputs, redact sensitive data, bound cost and tokens, and label generated advice. Keep deterministic checks as the source of truth.
+7. Introduce a task graph for specialized research/review agents only after the work needs it: crawl, entity resolution, competitor comparison, recommendation and QA. Persist provenance and human review state; do not equate existing subprocess scripts with autonomous agents.
+8. Add explicit competitor sets, comparable public evidence, normalized peer metrics, freshness dates and clear limits on cross-site inference.
+9. Add authenticated accounts, tenant isolation, authorization tests, secure sessions, audit ownership, retention controls and database migrations. Only then design public deployment. Move SQLite to managed PostgreSQL when multi-user concurrency and operational requirements justify it.
+
+## Phase 4: operations and release
+
+10. Add scheduled monitoring with change detection, alert preferences, job deduplication, retry/backoff and per-site crawl budgets. Preserve robots compliance and consent history.
+11. Keep PDF export and improve branded templates, accessibility and provenance. Add historical comparison in UI and exports using existing run data.
+12. Containerize API/worker/frontend, add health checks, resource limits, non-root execution and a safe egress policy. Split queue/workers for horizontal scaling; add observability and backups.
+13. Extend existing GitHub Actions with dependency/security scans, browser tests and container tests, then stage releases with rollback. Evaluate free tiers only after authentication and egress isolation are implemented; free quotas and platform terms must be verified at deployment time. No paid service or card is required for current local development.
+
+### Free deployment options to evaluate later
+
+- [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/) can host the built React assets on its free plan. It does not run this Python crawler/API as written; a separate secured backend would still be needed.
+- [Render free web service and static site](https://render.com/docs/free) can host a prototype, and its [getting-started guide](https://render.com/docs/your-first-deploy) says no payment is required. Its free service sleeps, has monthly limits, and its filesystem is ephemeral. The current loopback-only server cannot be deployed there without first implementing authentication, deployment controls and persistent storage. Render explicitly says its free instances are not for production applications.
+- [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) can host a public demo or documentation from a public repository on GitHub Free. [GitHub's limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) exclude commercial SaaS hosting, so this is not the platform's production target.
+
+These are research options, not deployed or approved infrastructure. Recheck terms, quotas and card requirements at implementation time.
+
+Release gates: repeatable offline fixtures; measured detector quality; passing API/UI/security suites; explicit tenant isolation; safe crawler egress; operational recovery and documented deployment limits.
+
+## Phase 2 implementation checkpoint
+
+Typed check evidence, additive category scoring, sampled broken-link/exact-duplicate/Open Graph signals, and optional `llms.txt` discovery have been implemented in the D: temporary worktree. These are bounded diagnostic additions, not complete GEO/AEO/SEO coverage. Further Phase 3 work should prioritize a larger independently annotated dataset, page-level source/provenance fields, safe rendering isolation, near-duplicate and fuller internal-link sampling, entity/topic coverage, performance measurement, and calibration of scores against observed outcomes. Authentication and a durable multi-user data model remain prerequisites for public deployment.

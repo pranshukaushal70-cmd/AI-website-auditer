@@ -147,6 +147,8 @@ class JobManager:
         if self.settings.offline_corroboration:
             # Operator kill switch: also applies to audits that opted in.
             env["BRAND_AUDIT_OFFLINE"] = "1"
+        if self.settings.experimental_llms_txt:
+            env["BRAND_AUDIT_CHECK_LLMS_TXT"] = "1"
         if self.settings.local_fixture_port is not None:
             env["BRAND_AUDIT_LOCAL_FIXTURE"] = str(self.settings.local_fixture_port)
         return env

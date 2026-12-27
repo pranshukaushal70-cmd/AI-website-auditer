@@ -33,6 +33,8 @@ neither header are unaffected.
 
 ## Endpoints
 
+Phase 2 adds `GET /audits/{id}/intelligence` (full path `/api/audits/{id}/intelligence`). The existing report response adds `intelligence`, and the JSON export adds `intelligence_v1`. The composed report adds `checks`; all existing fields retain their names and types. Older stored reports without checks return unassessed category scores. See `PHASE2_SCORING.md`.
+
 | Method & path | Purpose |
 |---|---|
 | `GET /health` | `{status, version, schema_version}` |

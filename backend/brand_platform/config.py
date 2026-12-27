@@ -6,9 +6,12 @@ No secret is required for the core audit workflow.
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .intelligence import DEFAULT_PENALTIES, DEFAULT_WEIGHTS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENGINE_ENTRYPOINT = REPO_ROOT / "skills" / "audit-orchestrator" / "scripts" / "run_audit.py"
@@ -33,6 +36,42 @@ def _float(name: str, default: float, low: float, high: float) -> float:
 
 def _list(name: str, default: str) -> list[str]:
     return [x.strip() for x in os.environ.get(name, default).split(",") if x.strip()]
+
+
+def _intelligence_weights() -> dict[str, float]:
+    raw = os.environ.get("BRAND_PLATFORM_INTELLIGENCE_WEIGHTS")
+    if not raw:
+        return dict(DEFAULT_WEIGHTS)
+    try:
+        value = json.loads(raw)
+        if not isinstance(value, dict) or set(value) != set(DEFAULT_WEIGHTS):
+            raise ValueError("all category keys are required")
+        if any(isinstance(weight, bool) or not isinstance(weight, int | float) for weight in value.values()):
+            raise ValueError("weights must be JSON numbers")
+        weights = {key: float(weight) for key, weight in value.items()}
+        if any(not 0 < weight <= 100 for weight in weights.values()):
+            raise ValueError("weights must be greater than zero and at most 100")
+        return weights
+    except (ValueError, TypeError) as exc:
+        raise ValueError("BRAND_PLATFORM_INTELLIGENCE_WEIGHTS must be JSON with every category weight in (0, 100]") from exc
+
+
+def _intelligence_penalties() -> dict[str, float]:
+    raw = os.environ.get("BRAND_PLATFORM_INTELLIGENCE_PENALTIES")
+    if not raw:
+        return dict(DEFAULT_PENALTIES)
+    try:
+        value = json.loads(raw)
+        if not isinstance(value, dict) or set(value) != set(DEFAULT_PENALTIES):
+            raise ValueError("all severity keys are required")
+        if any(isinstance(amount, bool) or not isinstance(amount, int | float) for amount in value.values()):
+            raise ValueError("penalties must be JSON numbers")
+        penalties = {key: float(amount) for key, amount in value.items()}
+        if any(not 0 <= amount <= 100 for amount in penalties.values()):
+            raise ValueError("penalties must be between zero and 100")
+        return penalties
+    except (ValueError, TypeError) as exc:
+        raise ValueError("BRAND_PLATFORM_INTELLIGENCE_PENALTIES must be JSON with every severity penalty in [0, 100]") from exc
 
 
 RETENTION_MIN_DAYS, RETENTION_MAX_DAYS = 1, 3650
@@ -83,6 +122,9 @@ class Settings:
     max_request_bytes: int = 64 * 1024
     # Audit retention in days; None (the default) keeps audits indefinitely and nothing is ever deleted.
     retention_days: int | None = field(default_factory=lambda: parse_retention_days(os.environ.get("BRAND_PLATFORM_RETENTION_DAYS")))
+    intelligence_weights: dict[str, float] = field(default_factory=_intelligence_weights)
+    intelligence_penalties: dict[str, float] = field(default_factory=_intelligence_penalties)
+    experimental_llms_txt: bool = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_EXPERIMENTAL_LLMS_TXT") == "1")
 
     def __post_init__(self):
         if self.retention_days is not None and not (

@@ -1,0 +1,25 @@
+# Security review — 2026-12-27
+
+## Confirmed controls
+
+Source inspection and the passing backend suite confirm local-only binding/Host checks, JSON body and size limits, Origin/Fetch Metadata checks, bounded jobs, child-process environment minimization, robots fail-closed behavior, same-site redirect checks, URL/DNS/private-IP validation and connect-time DNS filtering. Platform browser rendering is disabled. `.gitignore` excludes env files, private keys, databases, virtual environments, frontend dependencies and generated output. A targeted source search found references to test credentials and credential-handling code, but no apparent live secret; this was not a full secret-history scan.
+
+The live API rejected a loopback audit URL with 422. The `example.com` attempt became partial when robots.txt was unreachable, and the JSON report labelled technical, trust and engagement evidence unavailable. No content findings were invented.
+
+## Open risks
+
+- The service has no authentication or tenant isolation; every local process can use it. Public/LAN/reverse-proxy deployment is unsupported.
+- CLI Playwright rendering can issue browser subrequests outside the urllib SSRF controls. Use `BRAND_AUDIT_DISABLE_RENDER=1` for untrusted targets; the platform already does this. A secure isolated render worker with network egress policy is needed before enabling server rendering.
+- HTTP(S) proxy use changes the DNS trust boundary and is unsupported for audits. See `SECURITY.md`.
+- Rate limits and queue state are in memory, and SQLite is single-node. These are capacity and abuse-control limits for local operation, not a multi-tenant security boundary.
+- Dependency versions are pinned but old enough to require a current advisory review and controlled upgrade. No claim of vulnerability-free dependencies is made. The existing security documentation calls out Vite development-server advisories.
+- An unhandled 500 response is documented as missing the normal request-ID/security-header wrapper. This should be fixed before external exposure; external exposure itself requires authentication first.
+
+No new source-level vulnerability was confirmed in this review, so no security code change was made. Tests and inspection do not prove the absence of vulnerabilities. The D: source was read-only in this sandbox, and no deployment configuration was changed.
+
+## Phase 2 delta
+
+The new sampled link, duplicate and metadata checks use pages already fetched by the bounded technical stage. Optional `llms.txt` discovery uses that stage's guarded fetcher, same-host redirect rule and robots gate, and remains off in the platform unless the operator sets `BRAND_PLATFORM_EXPERIMENTAL_LLMS_TXT=1`. A missing file is inconclusive, not a defect. No LLM or paid API dependency was added. The new intelligence endpoint reads persisted reports and makes no network requests. Scores continue to require real evidence and do not override SSRF or local-only controls. Public deployment remains unsupported without authentication, tenant isolation and safe browser-rendering egress.
+# Phase 2.5 security review — 2026-12-27
+
+The consolidated changes were scanned for credential assignment patterns; no apparent live secret was found. `.gitignore` excludes environments, dependency folders, caches, runtime databases, local report output, and generated frontend assets. The existing URL/DNS/private-address protections, same-site redirects, robots fail-closed behavior, bounded execution, and local API Origin/Fetch Metadata checks remain covered by the passing regression suite. `git diff --check` passed. A full secret-history scan and a live public-site security assessment were not performed.

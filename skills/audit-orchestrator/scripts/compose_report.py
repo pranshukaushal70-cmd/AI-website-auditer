@@ -220,6 +220,10 @@ def parse_technical_findings(data, site_url):
         ("canonical_check","Canonical URL is missing or inconsistent","Declare exactly one canonical URL for indexable pages and keep it aligned with the final URL, sitemap, and internal links."),
         ("fact_parity","Visible content conflicts with structured data","Align visible pricing, contact, and product facts with JSON-LD so machines receive one consistent representation."),
         ("rendered_mobile","Mobile rendering has layout issues","Fix horizontal overflow and keep the primary value proposition and CTA accessible at a 390x844 viewport."),
+        ("broken_internal_links", "Sampled internal links are broken", "Fix or redirect the sampled homepage links that returned HTTP 404 or 410; check the wider site separately."),
+        ("duplicate_content", "Sampled pages have identical substantial content", "Differentiate the affected pages or consolidate them with an appropriate canonical and redirects."),
+        ("og_metadata", "Open Graph title or description is missing", "Add accurate og:title and og:description metadata for social previews; this is not a search ranking guarantee."),
+        ("metadata_check", "Homepage title or meta description is missing", "Write a descriptive, accurate page title and meta description for the homepage; snippet display is not guaranteed."),
     ]:
         info=data.get(key,{})
         if info.get("status") in ("fail","warning","conflict","mismatch","external"):
@@ -503,6 +507,53 @@ def collect_unavailable(tech_data, trust_data, engage_data):
                 if url not in failed:
                     failed.append(url)
     return checks, categories, failed
+
+
+def structured_checks(tech_data, trust_data, engage_data, recorded_at, unavailable_categories=()):
+    """Additive, typed evidence for every stage check; legacy report fields remain intact.
+
+    A URL is included only when the stage explicitly attributed the observation to it.
+    The audit target is recorded separately so an unreachable page is not called a source.
+    """
+    states = {"pass": "passed", "fail": "failed", "warning": "failed",
+              "unavailable": "unavailable", "blocked": "unavailable", "not_checked": "unavailable",
+              "inconclusive": "inconclusive", "skipped": "inconclusive"}
+    checks = []
+    for category, data in (("technical", tech_data), ("trust", trust_data), ("engagement", engage_data)):
+        if not isinstance(data, dict):
+            continue
+        for name, value in data.items():
+            if not isinstance(value, dict) or value.get("status") not in states:
+                continue
+            status = states[value["status"]]
+            if category in unavailable_categories and status == "passed":
+                # Some stages initialise checks as pass before the robots/network gate runs.
+                # Their defaults are not observations when the entire category is unavailable.
+                status = "unavailable"
+            urls = value.get("affected_pages") or []
+            if not isinstance(urls, list):
+                urls = []
+            confidence = value.get("confidence")
+            confidence = normalize_confidence(confidence) if confidence is not None else None
+            checks.append({"id": f"{category}.{name}", "category": category, "check": name,
+                           "status": status, "raw_status": value["status"],
+                           "severity": value.get("severity") if status == "failed" else None,
+                           "confidence": confidence if status in ("passed", "failed") else None,
+                           "source_urls": sorted({u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))}),
+                           "recorded_at": recorded_at, "provenance": {"stage": category, "method": "rule_based"},
+                           "evidence": (str(value.get("evidence") or "") if status != "unavailable" or value["status"] != "pass"
+                                        else "Category unavailable; the stage's default pass was not observed.")[:2000]})
+        if category == "engagement":
+            answer = data.get("answerability") or {}
+            quote_score = answer.get("quote_readiness_score") if isinstance(answer, dict) else None
+            if category not in unavailable_categories and isinstance(quote_score, (int, float)):
+                checks.append({"id": "engagement.quote_readiness", "category": category, "check": "quote_readiness",
+                               "status": "failed" if quote_score < 50 else "passed", "raw_status": "warning" if quote_score < 50 else "pass",
+                               "severity": "medium" if quote_score < 50 else None, "confidence": 0.88,
+                               "source_urls": [u for u in answer.get("affected_pages", []) if isinstance(u, str) and u.startswith(("http://", "https://"))],
+                               "recorded_at": recorded_at, "provenance": {"stage": category, "method": "derived_from_answerability"},
+                               "evidence": f"Existing answerability analysis measured quote-readiness {quote_score}/100; threshold 50 is a heuristic, not a citation prediction."})
+    return checks
 
 def main():
     args = parse_args()
@@ -825,9 +876,11 @@ def main():
                     if isinstance(page, str) and page not in truncated_pages:
                         truncated_pages.append(page)
 
+    recorded_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     report = {
         "site": args.site,
-        "audited_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "audited_at": recorded_at,
+        "checks": structured_checks(tech_data, trust_data, engage_data, recorded_at, unavailable_categories),
         "summary": {
             "total_findings": total_non_proactive,
             "critical": severity_counts["critical"],

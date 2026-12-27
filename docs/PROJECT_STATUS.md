@@ -1,0 +1,46 @@
+# Project status — 2026-12-27
+
+## Scope and provenance
+
+This review used the clean `main` checkout at `D:\Projects\adobe_final_submission round 4\brand-ai-readiness-audit` (commit `64bf024`). The sandbox could read that checkout but could not write to D:, so documentation was added to a local Git clone at `C:\Users\hp\Documents\brand-ai-readiness-audit-phase1`. No changes were made to the D: checkout, and nothing was committed, pushed, or deployed. The older D: desktop copy is on `master` and was not selected.
+
+## Verified now
+
+The four-skill marketplace manifest has one orchestrator entrypoint and three analyzers. Its 48 core, 20 polish, and 103 engine regression tests passed. The backend suite passed 312 tests with one skip. Ruff passed. The evaluation suite passed 10 tests and reproduced the committed 103-label, 13-detector result (micro F1 0.92). These are synthetic, single-annotator measurements, not real-world accuracy estimates.
+
+The FastAPI service started on loopback with a writable C: data directory. GET health, config, audit history, and OpenAPI returned 200. A loopback target was rejected with 422. An example.com audit was accepted and finished `partial`: outbound sockets were blocked by the sandbox, so robots.txt could not be retrieved and no content findings were asserted. Its findings, JSON, and PDF endpoints returned 200. This verifies the partial-result and export path, not a successful public website crawl. The backend tests cover offline fixture crawls, persistence, cancellation, timeouts, comparison, security, and PDF content; see `TEST_REPORT.md` for the distinction between those tests and the live attempt.
+
+The React/TypeScript frontend passed `tsc --noEmit` in the D: checkout. Vitest could not start there because Vite writes a temporary config file in the read-only D: tree. A C: clone with a junction to D: node_modules also failed in esbuild due sandbox filesystem access. The API served the existing D: built UI HTML and JavaScript asset with 200 responses when `BRAND_PLATFORM_FRONTEND_DIST` pointed there. A headless Chromium check loaded the landing page, navigated to New audit and History, and observed one audit row. The full browser workflow was not exercised.
+
+## Implemented from source inspection
+
+- Bounded crawling, robots and sitemap handling, technical discoverability, structured-data checks, freshness and external corroboration, engagement and answerability heuristics, composed JSON report.
+- FastAPI job submission, progress, cancellation, rate and queue limits; SQLite audits, findings and report storage; history and comparison; deterministic priority and readiness models; PDF/JSON export; retention policy.
+- React pages for landing, dashboard, new audit, audit details, history and comparison. The UI is built and served by the backend in single-process mode when `frontend/dist` exists.
+- Local-only exposure guard, two-layer URL validation and SSRF controls, minimal subprocess environment, and rendering disabled in the web platform.
+
+## Incomplete or absent
+
+- No authentication, user or tenant boundaries, public deployment support, distributed jobs, or multi-node storage.
+- No LLM-driven recommendation workflow, competitor research, continuous monitoring, notifications, or true multi-agent AI system. The current "agents" are deterministic skill scripts orchestrated as subprocesses.
+- No production-safe browser rendering; platform rendering is intentionally disabled because browser subrequests bypass the current SSRF guard.
+- Evidence is largely free text; scores are transparent heuristics but lack external validation. The detector evaluation is small and synthetic.
+- GEO, AEO and technical SEO exist as partial signals within the audit, not comprehensive dedicated products.
+- CI workflow exists, but this review did not observe a hosted CI run. Docker/deployment manifests were not found.
+
+## Current constraints
+
+The D: repository was not writable from this sandbox. An end-to-end public-site content audit could not be completed because outbound socket access was blocked. Frontend Vitest/build could not run under the available filesystem boundary. No dependency installation was necessary for Python or Node; existing `.venv` and `node_modules` were present in D:.
+
+## Confirmed bug addressed in the writable clone
+
+The offline marketplace verifier showed `rendered_mobile` as unavailable with `BrowserContext.new_page() got an unexpected keyword argument 'viewport'`. The mobile page now uses a separate Playwright browser context configured with the 390×844 viewport and mobile emulation. This change is in the C: clone only; the post-fix verifier report showed no unavailable checks.
+
+## Phase 2 worktree status
+
+The additive Phase 2 implementation is in `D:\Temp\brand-ai-readiness-phase2`, based on the original D: commit plus the Phase 1 patch. It adds typed check observations, bounded sampled technical signals, optional experimental `llms.txt`, category diagnostics, API/UI integration and a small labelled evaluation. It is not yet in the original D: checkout because sandbox writes there are denied. `PHASE2_SCORING.md` and `TEST_REPORT.md` describe behavior and verified limits.
+# Phase 2.5 consolidation — 2026-12-27
+
+The canonical development repository is now `D:\Projects\adobe_final_submission round 4\brand-ai-readiness-audit`. The Phase 2 checkout and Phase 1 clone were inspected at the same base commit, `64bf024`. All five Phase 1 documents are exact prefixes of their Phase 2 counterparts, and the Phase 1 Playwright mobile-context fix is present in the Phase 2 technical crawler. The legitimate Phase 2 changes were copied into the canonical repository without deleting either earlier checkout. Earlier sections below describe the historical state at the time they were written.
+
+Phase 3 remains pending the verified Phase 2.5 GitHub backup.

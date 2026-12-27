@@ -1,5 +1,9 @@
 # Brand AI-Readiness Audit - Agent Skill Marketplace
 
+> Phase 2 worktree note: additive typed check evidence, `intelligence-v1` category diagnostics,
+> sampled technical signals and opt-in experimental `llms.txt` discovery are documented in
+> `docs/PHASE2_SCORING.md`. The original marketplace report and API fields remain available.
+
 This Agent Skill Marketplace is a modular package containing four specialized agent skills designed to audit unseen websites for AI discoverability, factual trust, answerability, and on-site user engagement. The v1.4 pipeline adds bounded multi-page crawling, redirect/indexability/canonical analysis, page-type-aware structured-data quality, visible↔JSON-LD fact parity, rendered mobile geometry, semantic CTA classification, AI answerability and quote-readiness, deep-link context retention, entity-confidence signals, potential orphan detection, prioritized actions, and adversarial regression coverage.
 
 The package follows the `agentskills.io` skill structure and is designed around the Adobe Hackathon Round 3 rubric, with bounded, read-only checks for unseen websites. The readiness index is an internal diagnostic only and is not an Adobe score.

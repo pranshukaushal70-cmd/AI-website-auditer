@@ -1,0 +1,10 @@
+[
+  {"id":"dev-missing-og-broken-404","split":"development","og":false,"link":"/missing","sub_status":404,"labels":{"og_metadata":true,"broken_internal_links":true}},
+  {"id":"dev-complete-distinct","split":"development","og":true,"link":"/ok","sub_status":200,"same_body":false,"labels":{"og_metadata":false,"broken_internal_links":false,"duplicate_content":false}},
+  {"id":"dev-identical-body","split":"development","og":false,"link":"/same","sub_status":200,"same_body":true,"labels":{"og_metadata":true,"broken_internal_links":false,"duplicate_content":true}},
+  {"id":"dev-valid-llms","split":"development","og":true,"llms":"# Example\n\nSite overview.","labels":{"og_metadata":false,"llms_txt_present":true}},
+  {"id":"holdout-gone-410","split":"held_out","og":true,"link":"/gone","sub_status":410,"labels":{"og_metadata":false,"broken_internal_links":true}},
+  {"id":"holdout-missing-llms","split":"held_out","og":false,"llms":null,"labels":{"og_metadata":true,"llms_txt_present":false}},
+  {"id":"holdout-invalid-llms","split":"held_out","og":true,"llms":"Overview without a heading.","labels":{"og_metadata":false,"llms_txt_present":false}},
+  {"id":"holdout-distinct-body","split":"held_out","og":false,"link":"/different","sub_status":200,"same_body":false,"labels":{"og_metadata":true,"broken_internal_links":false,"duplicate_content":false}}
+]
