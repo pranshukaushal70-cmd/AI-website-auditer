@@ -43,3 +43,6 @@ Refine the dashboard's visual system and mobile layouts; expand accessible keybo
 # Phase 5 proposed work
 
 Run independent real-site evaluations when outbound network access is available; expand accessibility auditing with automated and manual assistive-technology checks; add persisted assistant conversations only if users need cross-session history; and evaluate provider-generated implementation steps against a labelled, evidence-grounded rubric. Consider deployment and authentication only after an explicit request and a separate security design review.
+# Phase 5 security gate — 2026-12-28
+
+Authentication and owner-scoped audits are the prerequisite for competitor, history and monitoring features. The next work adds competitor sites and comparable audit views, then historical trends and local watchlists. Public deployment remains a separate future project requiring TLS, durable rate limiting, account recovery and infrastructure review.

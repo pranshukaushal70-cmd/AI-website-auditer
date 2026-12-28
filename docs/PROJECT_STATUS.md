@@ -50,3 +50,7 @@ The canonical D: repository now contains bounded evidence specialists, the orche
 # Phase 4 interface work — 2026-12-28
 
 The canonical D: repository now has a dark-first landing page and dashboard, optional light mode, a bounded canvas sphere, responsive workspace navigation, measured score gauges, sortable findings, detailed agent cards and an in-page assistant transcript. The backend and API contracts are unchanged. Browser screenshots and final GitHub backup status are recorded after visual verification.
+
+# Phase 5 security foundation — 2026-12-28
+
+Local registration, login, logout, profile editing, password change, revocable sessions and authenticated workspace routes are implemented. Migration 4 adds users, sessions and nullable audit ownership without deleting existing reports. New audits have owners; authenticated API reads and exports are owner-scoped. Legacy audits await explicit operator assignment. Competitor intelligence, analytics and monitoring are the next Phase 5 subphases.

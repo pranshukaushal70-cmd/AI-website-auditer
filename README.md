@@ -271,12 +271,14 @@ deleted content). Deleted rows are overwritten in the database file (SQLite `sec
 truncated. That is **not** a guarantee of forensic erasure: backups, copies of the file, previously downloaded JSON/PDF
 exports, filesystem snapshots, SSD wear-levelling and OS caches are outside its reach (`docs/SECURITY.md`).
 
-There is **no authentication**, so the platform is **local-only by design**. It refuses non-loopback clients, Host
+The platform now requires **local accounts** for audits and reports and remains **loopback-only**. It refuses non-loopback clients, Host
 headers other than `localhost`/`127.0.0.1`/`[::1]`, cross-site state-changing requests, browser requests from other
 sites (`Sec-Fetch-Site`; links to UI pages still open), non-JSON bodies, and bodies over
 64 KiB. `BRAND_PLATFORM_CORS_ORIGINS` may list loopback origins only. Public, LAN or reverse-proxied deployment is **not
-supported** until proper authentication and deployment security are implemented, and no setting re-enables it
+supported** until production deployment security, durable shared rate limiting and recovery are implemented, and no setting re-enables it
 (`docs/SECURITY.md`).
+
+New installs can register an account in the UI. Existing audit rows remain unclaimed after migration and require an explicit operator assignment; see [authentication and legacy ownership](docs/AUTHENTICATION.md).
 
 ## Demo walkthrough
 1. Open **New audit**, enter a site you are permitted to test, and choose a page budget (1–6).

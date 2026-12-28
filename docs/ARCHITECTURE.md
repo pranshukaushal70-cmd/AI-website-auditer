@@ -35,7 +35,7 @@ The technical stage selects representative pages. Trust and engagement use that 
 
 ## Boundaries and scale
 
-The service binds loopback and refuses remote clients and non-loopback Host headers because it has no authentication. URL admission checks scheme, host, port and public DNS answers; the engine repeats checks on each request/redirect and filters DNS at connect time. A page limit of six, response/time caps, host spacing, queue/concurrency limits, and subprocess isolation bound work. SQLite and the in-process queue are single-node components. Browser rendering and HTTP proxy use remain unsupported for secure server audits. Evidence and readiness scores are diagnostics rather than validated search-engine outcomes.
+The service binds loopback and refuses remote clients and non-loopback Host headers. Local accounts, opaque revocable sessions and owner-scoped audit queries protect stored reports; this remains a single-node local architecture. URL admission checks scheme, host, port and public DNS answers; the engine repeats checks on each request/redirect and filters DNS at connect time. A page limit of six, response/time caps, host spacing, queue/concurrency limits, and subprocess isolation bound work. SQLite and the in-process queue are single-node components. Browser rendering and HTTP proxy use remain unsupported for secure server audits. Evidence and readiness scores are diagnostics rather than validated search-engine outcomes.
 
 See `SECURITY.md`, `API_REFERENCE.md`, and the four `skills/*/SKILL.md` files for the detailed contracts.
 

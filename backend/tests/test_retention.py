@@ -235,7 +235,7 @@ def test_migration_3_preserves_existing_audits_reports_findings_and_consent(tmp_
     monkeypatch.undo()
 
     upgraded = Database(path)
-    assert upgraded.schema_version() == 3
+    assert upgraded.schema_version() == db_module.MIGRATIONS[-1][0]
     audit = upgraded.get_audit("z" * 32)
     assert (audit["url"], audit["status"], audit["finished_at"]) == ("https://old.example/", "completed", "2026-01-01T00:05:00Z")
     assert audit["external_corroboration"] == (None if from_version == 1 else True)
@@ -244,7 +244,7 @@ def test_migration_3_preserves_existing_audits_reports_findings_and_consent(tmp_
     assert upgraded.retention_runs() == []
     with upgraded.connect() as conn:
         assert conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_audits_finished'").fetchone()
-    assert Database(path).schema_version() == 3  # idempotent
+    assert Database(path).schema_version() == db_module.MIGRATIONS[-1][0]  # idempotent
 
 
 # --- command-line interface -------------------------------------------------------------------------------

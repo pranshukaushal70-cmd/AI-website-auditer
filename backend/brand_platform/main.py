@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import re
+import sqlite3
 import threading
 import time
 import uuid
@@ -18,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__, agents, intelligence, llm, readiness
+from .auth import COOKIE, SESSION_DAYS, AuthStore, LoginBody, PasswordBody, ProfileBody, RegisterBody
 from .compare import compare_runs
 from .config import Settings
 from .db import Database
@@ -118,9 +121,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.db = Database(settings.db_path)
+        app.state.auth = AuthStore(app.state.db)
         app.state.jobs = JobManager(settings, app.state.db)
         app.state.rate_limiter = CreationRateLimiter(limit=settings.creation_rate_limit)
         app.state.assistant_limiter = CreationRateLimiter(limit=20)
+        app.state.login_limiter = CreationRateLimiter(limit=8, window_seconds=900)
+        app.state.login_ip_limiter = CreationRateLimiter(limit=40, window_seconds=900)
+        app.state.register_limiter = CreationRateLimiter(limit=4, window_seconds=3600)
         # Retention runs only when a policy is configured; it never blocks startup and stops before the job runner.
         app.state.retention = RetentionScheduler(app.state.db, settings.retention_days) if settings.retention_days else None
         if app.state.retention:
@@ -135,11 +142,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Brand AI-Readiness Intelligence Platform API", version=__version__, lifespan=lifespan,
                   docs_url=None, openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type", "X-Request-ID"], expose_headers=["X-Request-ID", "Content-Disposition"])
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PATCH"],
+                       allow_headers=["Content-Type", "X-Request-ID", "X-CSRF-Token"],
+                       expose_headers=["X-Request-ID", "Content-Disposition"])
     # Added after CORS so it runs before it; request_context (below) wraps both, so rejections still
     # carry X-Request-ID and the security headers.
     app.add_middleware(ExposureGuard, max_body_bytes=settings.max_request_bytes, allowed_origins=settings.cors_origins)
+
+    @app.middleware("http")
+    async def auth_context(request: Request, call_next):
+        request.state.session = request.app.state.auth.session(request.cookies.get(COOKIE))
+        return await call_next(request)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -183,9 +196,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def db(request: Request) -> Database:
         return request.app.state.db
 
+    def require_user(request: Request, *, write: bool = False) -> str | None:
+        if not settings.auth_required:  # legacy engine/API test fixtures only
+            return None
+        session = request.state.session
+        if session is None:
+            raise ApiError(401, "authentication_required", "Sign in to access this workspace.")
+        if write and not hmac.compare_digest(request.headers.get("x-csrf-token", ""), session["csrf_token"]):
+            raise ApiError(403, "csrf_invalid", "Refresh the page and try again.")
+        return session["user"]["id"]
+
     def load_audit(request: Request, audit_id: str) -> dict:
+        owner_id = require_user(request, write=request.method not in ("GET", "HEAD"))
         audit = db(request).get_audit(audit_id) if _AUDIT_ID.match(audit_id) else None
-        if not audit:
+        if not audit or (settings.auth_required and audit["owner_id"] != owner_id):
             raise ApiError(404, "audit_not_found", "No audit exists with this id.")
         return audit
 
@@ -211,10 +235,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             retention_days=settings.retention_days,
                             experimental_llms_txt=settings.experimental_llms_txt)
 
+    # --- identity ---------------------------------------------------------------------------
+
+    def _session_response(request: Request, user: dict) -> JSONResponse:
+        token, csrf = request.app.state.auth.create_session(user["id"])
+        response = JSONResponse({"user": user, "csrf_token": csrf})
+        response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
+                            secure=request.url.scheme == "https", samesite="strict", path="/")
+        return response
+
+    @app.post("/api/auth/register", status_code=201)
+    def register(body: RegisterBody, request: Request):
+        if not request.app.state.register_limiter.allow(request.client.host if request.client else "unknown"):
+            raise ApiError(429, "rate_limited", "Too many registration attempts. Try again later.")
+        try:
+            user = request.app.state.auth.register(body.email, body.display_name, body.password)
+        except sqlite3.IntegrityError as exc:
+            raise ApiError(409, "email_in_use", "This email address is already registered.") from exc
+        except ValueError as exc:
+            raise ApiError(422, "invalid_registration", str(exc)) from exc
+        return _session_response(request, user)
+
+    @app.post("/api/auth/login")
+    def login(body: LoginBody, request: Request):
+        ip = request.client.host if request.client else "unknown"
+        key = ip + ":" + body.email.strip().lower()
+        if not request.app.state.login_ip_limiter.allow(ip) or not request.app.state.login_limiter.allow(key):
+            raise ApiError(429, "rate_limited", "Too many login attempts. Try again later.")
+        user = request.app.state.auth.authenticate(body.email, body.password)
+        if not user:
+            raise ApiError(401, "invalid_credentials", "Invalid email or password.")
+        return _session_response(request, user)
+
+    @app.get("/api/auth/me")
+    def me(request: Request):
+        require_user(request)
+        return request.state.session
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request):
+        require_user(request, write=True)
+        request.app.state.auth.revoke(request.cookies.get(COOKIE))
+        response = JSONResponse({"status": "signed_out"})
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @app.patch("/api/auth/profile")
+    def update_profile(body: ProfileBody, request: Request):
+        user_id = require_user(request, write=True)
+        try:
+            return request.app.state.auth.profile(user_id, body.display_name)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_profile", str(exc)) from exc
+
+    @app.post("/api/auth/password")
+    def change_password(body: PasswordBody, request: Request):
+        user_id = require_user(request, write=True)
+        if not request.app.state.auth.change_password(user_id, body.current_password, body.new_password):
+            raise ApiError(403, "password_change_failed", "Current password is incorrect.")
+        response = JSONResponse({"status": "password_changed"})
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
     # --- audits -----------------------------------------------------------------------------
 
     @app.post("/api/audits", status_code=202, response_model=Audit)
     def create_audit(body: CreateAuditRequest, request: Request):
+        owner_id = require_user(request, write=True)
         client = request.client.host if request.client else "unknown"
         if not request.app.state.rate_limiter.allow(client):
             raise ApiError(429, "rate_limited", "Too many audits were started from this address recently.")
@@ -224,7 +311,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ApiError(422, exc.code, exc.message) from exc
         max_pages = min(body.max_pages or settings.default_max_pages, settings.max_pages_cap)
         try:
-            audit_id = request.app.state.jobs.submit(target.url, target.host, max_pages, body.external_corroboration)
+            audit_id = request.app.state.jobs.submit(target.url, target.host, max_pages, body.external_corroboration, owner_id)
         except AdmissionError as exc:
             raise ApiError(exc.status, exc.code, exc.message) from exc
         return db(request).get_audit(audit_id)
@@ -233,7 +320,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_audits(request: Request, status: AuditStatus | None = None, q: str | None = Query(default=None, max_length=200),
                     host: str | None = Query(default=None, max_length=253),
                     limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0)):
-        items, total = db(request).list_audits(status=status, query=q, host=host, limit=limit, offset=offset)
+        owner_id = require_user(request)
+        items, total = db(request).list_audits(status=status, query=q, host=host, limit=limit, offset=offset, owner_id=owner_id)
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/api/audits/{audit_id}", response_model=Audit)

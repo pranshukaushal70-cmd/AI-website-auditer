@@ -95,6 +95,8 @@ def parse_retention_days(raw: str | None, source: str = "BRAND_PLATFORM_RETENTIO
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("BRAND_PLATFORM_DATA_DIR", REPO_ROOT / "backend" / "var")))
+    # Test-fixture compatibility only. Production always uses the default; no environment switch exists.
+    auth_required: bool = True
     # Job runner bounds.
     max_concurrent_jobs: int = field(default_factory=lambda: _int("BRAND_PLATFORM_MAX_CONCURRENT_JOBS", 2, 1, 8))
     max_queued_jobs: int = field(default_factory=lambda: _int("BRAND_PLATFORM_MAX_QUEUED_JOBS", 10, 1, 100))

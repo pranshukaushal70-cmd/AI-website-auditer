@@ -8,7 +8,7 @@ The live API rejected a loopback audit URL with 422. The `example.com` attempt b
 
 ## Open risks
 
-- The service has no authentication or tenant isolation; every local process can use it. Public/LAN/reverse-proxy deployment is unsupported.
+- At the time of this 2026-12-27 review the service had no authentication. Phase 5 adds local accounts and tenant checks; public/LAN/reverse-proxy deployment remains unsupported.
 - CLI Playwright rendering can issue browser subrequests outside the urllib SSRF controls. Use `BRAND_AUDIT_DISABLE_RENDER=1` for untrusted targets; the platform already does this. A secure isolated render worker with network egress policy is needed before enabling server rendering.
 - HTTP(S) proxy use changes the DNS trust boundary and is unsupported for audits. See `SECURITY.md`.
 - Rate limits and queue state are in memory, and SQLite is single-node. These are capacity and abuse-control limits for local operation, not a multi-tenant security boundary.
@@ -29,3 +29,7 @@ The advisory agents read bounded stored checks and cannot execute crawled instru
 # Phase 4 frontend review
 
 The frontend adds no third-party runtime dependency or external asset origin. The canvas visualization is decorative and does not represent measured activity. Assistant Markdown is rendered as escaped React text and never uses `dangerouslySetInnerHTML`. Report links continue to use the existing `safeHref` guard. The landing URL is prechecked for user feedback and still passes through the backend's authoritative URL and SSRF validation. The local-only exposure guard, API contracts and crawl controls remain unchanged. Generated assets and local fixture data remain excluded by `.gitignore`. A changed-file scan found no apparent live credential, and `git diff --check` passed after whitespace cleanup.
+
+## Phase 5 authentication foundation — 2026-12-28
+
+Accounts use salted scrypt password hashes and opaque session cookies, with only token hashes in SQLite. Seven-day expiry, logout, password-change revocation, CSRF headers, SameSite cookies and login/registration rate limits are implemented. Audit creation, listing, detail, findings, reports, exports, recommendations, assistant and comparison enforce owner checks at the API. Cross-user IDs return 404. Legacy audits remain unclaimed until an operator assigns them through the preview-first CLI; there is no first-user auto-claim. The browser route guard is additional UI protection. This remains a loopback-only single-node design: in-memory abuse limits, no password-recovery infrastructure, no TLS termination, and no independent penetration test. See `AUTHENTICATION.md`.

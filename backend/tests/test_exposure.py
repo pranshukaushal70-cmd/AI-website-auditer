@@ -436,7 +436,7 @@ def test_launcher_prints_the_local_only_no_auth_warning_before_serving():
     banner = events[0]  # already printed when the server starts
     assert banner.startswith("Brand AI-Readiness platform: http://127.0.0.1:8123/")
     assert "LOCAL-ONLY" in banner and "refuses requests from other computers" in banner
-    assert "NO AUTHENTICATION" in banner and "can start audits and read every stored audit" in banner
+    assert "AUTHENTICATION" in banner and "require a signed-in owner" in banner
     assert "reverse proxy, tunnel or port forwarding" in banner
     assert launcher.startup_banner("::1", 8000).startswith("Brand AI-Readiness platform: http://[::1]:8000/")
 

@@ -1,7 +1,7 @@
 """Safe launcher: ``python -m brand_platform [--host 127.0.0.1] [--port 8000]``.
 
-Binds to loopback only and refuses any other interface: the platform has no authentication, so
-public or LAN deployment is unsupported. Proxy headers are ignored, so a client cannot choose the
+Binds to loopback only and refuses any other interface: the local authentication and SQLite
+workspaces are not yet a public deployment architecture. Proxy headers are ignored, so a client cannot choose the
 address the rate limiter sees by sending X-Forwarded-For. The in-app ExposureGuard enforces the
 same local-only rule even if the server is started some other way.
 """
@@ -23,8 +23,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
     if not is_loopback_host(args.host):
-        parser.error(f"refusing to bind {args.host!r}: only loopback addresses are supported because the platform "
-                     "has no authentication (see docs/SECURITY.md)")
+        parser.error(f"refusing to bind {args.host!r}: only loopback addresses are supported "
+                     "(see docs/SECURITY.md)")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     return args
@@ -32,12 +32,12 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def startup_banner(host: str, port: int) -> str:
     """The warning printed before the server starts (security phase 6). Each claim matches what the code enforces:
-    loopback-only binding (parse_args), loopback-only clients and Host headers (ExposureGuard), and no accounts."""
+    loopback-only binding (parse_args), loopback-only clients and Host headers (ExposureGuard)."""
     shown = f"[{host}]" if ":" in host else host
     return "\n".join([
         f"Brand AI-Readiness platform: http://{shown}:{port}/",
         "  LOCAL-ONLY: binds a loopback address and refuses requests from other computers.",
-        "  NO AUTHENTICATION: any user or program on this computer can start audits and read every stored audit.",
+        "  AUTHENTICATION: audits and reports require a signed-in owner; legacy audits remain unclaimed until assigned.",
         "  Do not expose it through a reverse proxy, tunnel or port forwarding: that is unsupported (docs/SECURITY.md).",
     ])
 

@@ -94,6 +94,16 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
             skipped_undated INTEGER NOT NULL
         )""",
     ]),
+    (4, "users, sessions and audit ownership", [
+        """CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""",
+        """CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            csrf_token TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT)""",
+        "CREATE INDEX idx_sessions_user_expiry ON sessions(user_id, expires_at)",
+        "ALTER TABLE audits ADD COLUMN owner_id TEXT REFERENCES users(id)",
+        "CREATE INDEX idx_audits_owner_created ON audits(owner_id, created_at DESC)",
+        "CREATE INDEX idx_audits_owner_host_created ON audits(owner_id, host, created_at DESC)",
+    ]),
 ]
 
 ACTIVE_STATUSES = ("queued", "running")
@@ -160,12 +170,12 @@ class Database:
     # --- audits -----------------------------------------------------------------------------
 
     def create_audit(self, audit_id: str, url: str, host: str, max_pages: int, engine_version: str,
-                     external_corroboration: bool = False) -> None:
+                     external_corroboration: bool = False, owner_id: str | None = None) -> None:
         with self.transaction() as conn:
             conn.execute(
-                "INSERT INTO audits (id, url, host, status, max_pages, created_at, engine_version, external_corroboration) "
-                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
-                (audit_id, url, host, max_pages, utc_now(), engine_version, int(bool(external_corroboration))),
+                "INSERT INTO audits (id, url, host, status, max_pages, created_at, engine_version, external_corroboration, owner_id) "
+                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)",
+                (audit_id, url, host, max_pages, utc_now(), engine_version, int(bool(external_corroboration)), owner_id),
             )
 
     def update_audit(self, audit_id: str, **fields: Any) -> None:
@@ -189,8 +199,11 @@ class Database:
         return _audit_row(row) if row else None
 
     def list_audits(self, status: str | None = None, query: str | None = None, host: str | None = None,
-                    limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
+                    limit: int = 50, offset: int = 0, owner_id: str | None = None) -> tuple[list[dict], int]:
         clauses, params = [], []
+        if owner_id is not None:
+            clauses.append("owner_id = ?")
+            params.append(owner_id)
         if status:
             clauses.append("status = ?")
             params.append(status)

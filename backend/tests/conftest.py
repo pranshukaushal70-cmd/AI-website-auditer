@@ -102,7 +102,7 @@ def fixture_site():
 
 
 def make_settings(tmp_path: Path, **overrides) -> Settings:
-    values = dict(data_dir=tmp_path / "var", offline_corroboration=True, creation_rate_limit=1000,
+    values = dict(data_dir=tmp_path / "var", offline_corroboration=True, creation_rate_limit=1000, auth_required=False,
                   stage_timeout_seconds=60.0, runtime_limit_seconds=180.0, frontend_dist=tmp_path / "no-dist")
     values.update(overrides)
     return Settings(**values)

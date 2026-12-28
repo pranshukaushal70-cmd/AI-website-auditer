@@ -41,6 +41,16 @@ a { text-decoration-color: color-mix(in srgb, var(--accent), transparent 55%); }
 th { background: var(--panel-2); }
 tbody tr:hover { background: color-mix(in srgb, var(--accent-soft), transparent 75%); }
 .empty { border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+.identity-wrap { min-height: calc(100vh - 220px); display: grid; place-items: center; padding: 55px 20px 90px; }
+.identity-card { width: min(100%, 500px); display: grid; gap: 15px; }
+.identity-card h1,.identity-card h2,.identity-card p { margin: 0; }
+.identity-card .field { display: grid; gap: 6px; }
+.identity-card .btn { justify-content: center; }
+.profile-page { max-width: 1050px; margin: 0 auto; }
+.profile-page .identity-card { width: 100%; align-content: start; }
+.account-links { display: flex; gap: 13px; align-items: center; font-size: .8rem; }
+.account-links button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+.account-link { font-size: .8rem; white-space: nowrap; }
 
 /* Shell */
 .topbar { background: color-mix(in srgb, var(--paper), transparent 7%); border-bottom-color: var(--line); backdrop-filter: blur(20px); }

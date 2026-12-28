@@ -190,13 +190,22 @@ export class ApiError extends Error {
 }
 
 const BASE = "/api";
+let csrfToken = "";
+export interface AuthUser { id: string; email: string; display_name: string; created_at: string }
+export interface AuthSession { user: AuthUser; csrf_token: string; expires_at?: string }
+
+function rememberSession(session: AuthSession): AuthSession {
+  csrfToken = session.csrf_token;
+  return session;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(BASE + path, {
       ...init,
-      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.method && init.method !== "GET" && csrfToken ? { "X-CSRF-Token": csrfToken } : {}), ...init?.headers },
     });
   } catch {
     throw new ApiError(0, "network_error", "The API could not be reached. Check that the backend is running.");
@@ -209,6 +218,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = null;
   }
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith("/auth/login")) window.dispatchEvent(new Event("brand-auth-expired"));
     const err = (body as { error?: { code?: string; message?: string; request_id?: string; details?: never } } | null)?.error;
     throw new ApiError(
       response.status,
@@ -222,6 +232,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  me: () => request<AuthSession>("/auth/me").then(rememberSession),
+  register: (email: string, displayName: string, password: string) => request<AuthSession>("/auth/register", {
+    method: "POST", body: JSON.stringify({ email, display_name: displayName, password }),
+  }).then(rememberSession),
+  login: (email: string, password: string) => request<AuthSession>("/auth/login", {
+    method: "POST", body: JSON.stringify({ email, password }),
+  }).then(rememberSession),
+  logout: async () => { const result = await request<{ status: string }>("/auth/logout", { method: "POST" }); csrfToken = ""; return result; },
+  updateProfile: (displayName: string) => request<AuthUser>("/auth/profile", {
+    method: "PATCH", body: JSON.stringify({ display_name: displayName }),
+  }),
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const result = await request<{ status: string }>("/auth/password", {
+      method: "POST", body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }); csrfToken = ""; return result;
+  },
   config: () => request<PublicConfig>("/config"),
   createAudit: (url: string, maxPages: number, externalCorroboration = false) =>
     request<Audit>("/audits", {
