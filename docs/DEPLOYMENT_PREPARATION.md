@@ -1,0 +1,15 @@
+# Deployment preparation — no deployment performed
+
+## Required before public service
+
+Place the built React assets and FastAPI API behind an HTTPS reverse proxy that terminates TLS, enforces a fixed host allowlist, caps request sizes, and forwards only trusted proxy metadata. Run migrations before accepting traffic and require readiness checks for API, database, worker, and scheduler. Configure the PostgreSQL URL, worker concurrency and job limits, session cookie security, and CORS origins from a protected environment. Give crawler workers a separate account and constrained outbound network; keep browser rendering off until subresource isolation has been verified. Back up PostgreSQL to protected offsite storage and rehearse restore to an empty database. Rollback requires stopping writes, selecting the preserved prior database, and reverting the application image after schema compatibility review.
+
+These are deployment requirements, not a claim that the current code meets them. The launcher and exposure guard currently enforce loopback access. Do not remove that gate until worker durability, abuse controls, crawler egress, HTTPS proxy handling, and public security tests are complete.
+
+## Free prototype options checked 2026-12-29
+
+- [Render's free web service and datastore documentation](https://render.com/docs/free) describes a free prototype path, while explicitly warning against production use. Its free web service spins down when idle and has an ephemeral filesystem; its free PostgreSQL database expires after 30 days and has no managed backup. [Render's first-deploy guide](https://render.com/docs/your-first-deploy) says the tutorial needs no payment. It cannot provide reliable continuous monitoring with the present in-process scheduler.
+- [Cloudflare Pages free limits](https://developers.cloudflare.com/pages/platform/limits/) can support the static React frontend, but Pages is not a host for the Python crawler and worker services in this architecture.
+- [Fly.io's sign-up guidance](https://docs.fly.io/getting-started/sign-up-sign-in) says a new account can start with a small welcome credit without a card; its ongoing monthly free allowance requires a card. It is not a no-card reliable production option.
+
+No account, resource, deployment, payment method, or automatic deployment workflow was created.

@@ -95,6 +95,7 @@ def parse_retention_days(raw: str | None, source: str = "BRAND_PLATFORM_RETENTIO
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("BRAND_PLATFORM_DATA_DIR", REPO_ROOT / "backend" / "var")))
+    database_url: str | None = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_DATABASE_URL"), repr=False)
     # Test-fixture compatibility only. Production always uses the default; no environment switch exists.
     auth_required: bool = True
     # Job runner bounds.
@@ -129,6 +130,8 @@ class Settings:
     experimental_llms_txt: bool = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_EXPERIMENTAL_LLMS_TXT") == "1")
 
     def __post_init__(self):
+        if self.database_url and not self.database_url.startswith(("postgresql://", "postgres://")):
+            raise ValueError("BRAND_PLATFORM_DATABASE_URL must be a PostgreSQL URL")
         if self.retention_days is not None and not (
                 isinstance(self.retention_days, int) and not isinstance(self.retention_days, bool)
                 and RETENTION_MIN_DAYS <= self.retention_days <= RETENTION_MAX_DAYS):
@@ -138,6 +141,10 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "platform.sqlite3"
+
+    @property
+    def db_target(self) -> Path | str:
+        return self.database_url or self.db_path
 
     @property
     def work_dir(self) -> Path:

@@ -1,0 +1,8 @@
+# SQLite to PostgreSQL migration procedure
+
+1. Stop the API and all workers so the source is not changing. Create a separate SQLite backup using `python -m brand_platform.backup backup SOURCE BACKUP` from the `backend` directory. Verify it with `python -m brand_platform.backup verify BACKUP`.
+2. Prepare a **new empty** PostgreSQL database. Install `pip install -r requirements-postgres.txt` in the backend environment and set `BRAND_PLATFORM_DATABASE_URL` in the shell. Do not save credentials in a repository file.
+3. Run `python -m brand_platform.migrate_to_postgres BACKUP` from `backend`. It checks SQLite integrity and foreign keys, verifies matching schema versions, refuses a destination containing platform rows, copies in batches inside a transaction, and compares every row per table by ordered digest before commit. Failed copying rolls back the destination transaction; it never modifies the SQLite source. A successful copy advances PostgreSQL identity sequences for integer primary keys.
+4. Run application and authorization integration tests against that isolated destination before selecting it for runtime. Compare record counts and owner-scoped API responses. Preserve the source and backup until an independently verified recovery drill succeeds.
+
+The copy utility has no tested live PostgreSQL run in the current environment. Do not treat its static and SQLite tests as proof of a completed migration. If copying fails, inspect the error and retry with a fresh empty destination; never truncate a populated database or overwrite the SQLite source. Rollback is switching the application configuration back to the preserved SQLite database while keeping writes stopped. Reconcile any later writes before a second cutover.

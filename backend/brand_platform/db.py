@@ -1,15 +1,17 @@
-"""SQLite persistence with ordered, idempotent migrations.
+"""Platform persistence with ordered, idempotent SQLite and PostgreSQL migrations.
 
-Plain SQL keeps the schema portable: each migration is a list of statements that a
-PostgreSQL port could translate one-to-one (TEXT/INTEGER/REAL, ISO-8601 UTC timestamps).
+Plain SQL keeps the schema portable: each migration is a list of statements translated
+for PostgreSQL where needed (identity columns and parameter placeholders).
 Only the composed report is stored; raw page HTML and sub-audit working files are not retained.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -136,6 +138,11 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
         "CREATE INDEX idx_conversation_audit_created ON conversation_messages(audit_id, created_at)",
         "CREATE INDEX idx_conversation_owner_created ON conversation_messages(owner_id, created_at DESC)",
     ]),
+    (9, "persistent fixed-window abuse limits", [
+        """CREATE TABLE rate_limits (key_hash TEXT PRIMARY KEY, window_start INTEGER NOT NULL,
+            attempts INTEGER NOT NULL, updated_at TEXT NOT NULL)""",
+        "CREATE INDEX idx_rate_limits_window ON rate_limits(window_start)",
+    ]),
 ]
 
 ACTIVE_STATUSES = ("queued", "running")
@@ -147,16 +154,26 @@ def utc_now() -> str:
 
 
 class Database:
-    """Thread-safe access through short-lived connections (one per operation)."""
+    """Thread-safe operations using SQLite connections or a bounded PostgreSQL pool."""
 
-    def __init__(self, path: Path):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, path: Path | str):
+        self.postgres = isinstance(path, str) and path.startswith(("postgresql://", "postgres://"))
+        self.path = None if self.postgres else Path(path)
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.postgres:
+            from .postgres import PostgresConnections
+            self._pg = PostgresConnections(path)
         self._write_lock = threading.Lock()
+        self._rate_limit_ops = 0
         self.migrate()
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
+        if self.postgres:
+            with self._pg.connect() as conn:
+                yield conn
+            return
         conn = sqlite3.connect(self.path, timeout=10)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
@@ -169,7 +186,8 @@ class Database:
     def transaction(self) -> Iterator[sqlite3.Connection]:
         with self._write_lock, self.connect() as conn:
             try:
-                conn.execute("BEGIN IMMEDIATE")
+                if not self.postgres:
+                    conn.execute("BEGIN IMMEDIATE")
                 yield conn
                 conn.commit()
             except Exception:
@@ -177,6 +195,9 @@ class Database:
                 raise
 
     def migrate(self) -> None:
+        if self.postgres:
+            self._migrate_postgres()
+            return
         with self._write_lock, self.connect() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -195,9 +216,54 @@ class Database:
                     conn.rollback()
                     raise
 
+    def _migrate_postgres(self) -> None:
+        from .postgres import migration_sql
+
+        with self.connect() as conn:
+            try:
+                # One migration writer across all app instances.
+                conn.execute("SELECT pg_advisory_xact_lock(67012806)")
+                conn.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)""")
+                applied = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
+                for version, description, statements in MIGRATIONS:
+                    if version in applied:
+                        continue
+                    for statement in statements:
+                        conn.execute(migration_sql(statement))
+                    conn.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (version, description, utc_now()))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
     def schema_version(self) -> int:
         with self.connect() as conn:
             return conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()[0]
+
+    def close(self) -> None:
+        if self.postgres:
+            self._pg.close()
+
+    def allow_rate_limit(self, purpose: str, key: str, limit: int, window_seconds: int) -> bool:
+        """Atomic persistent fixed-window limit, shared by all processes using this database."""
+        if limit < 1 or window_seconds < 1:
+            raise ValueError("Rate limit and window must be positive")
+        now = int(time.time())
+        window = now // window_seconds * window_seconds
+        key_hash = hashlib.sha256(f"{purpose}\0{key}".encode()).hexdigest()
+        with self.transaction() as conn:
+            self._rate_limit_ops += 1
+            if self._rate_limit_ops % 100 == 1:
+                conn.execute("DELETE FROM rate_limits WHERE window_start < ?", (now - 86400,))
+            conn.execute("""INSERT INTO rate_limits (key_hash, window_start, attempts, updated_at)
+                VALUES (?, ?, 1, ?) ON CONFLICT(key_hash) DO UPDATE SET
+                attempts = CASE WHEN rate_limits.window_start = excluded.window_start
+                    THEN rate_limits.attempts + 1 ELSE 1 END,
+                window_start = excluded.window_start, updated_at = excluded.updated_at""",
+                         (key_hash, window, utc_now()))
+            attempts = conn.execute("SELECT attempts FROM rate_limits WHERE key_hash = ?", (key_hash,)).fetchone()[0]
+            return attempts <= limit
 
     # --- audits -----------------------------------------------------------------------------
 
@@ -250,7 +316,8 @@ class Database:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.connect() as conn:
             total = conn.execute(f"SELECT COUNT(*) FROM audits {where}", params).fetchone()[0]
-            rows = conn.execute(f"SELECT * FROM audits {where} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            order_key = "id" if self.postgres else "rowid"
+            rows = conn.execute(f"SELECT * FROM audits {where} ORDER BY created_at DESC, {order_key} DESC LIMIT ? OFFSET ?",
                                 (*params, limit, offset)).fetchall()
         return [_audit_row(r) for r in rows], total
 
@@ -344,13 +411,15 @@ class Database:
     def append_conversation(self, audit_id: str, owner_id: str, question: str, answer: dict) -> None:
         with self.transaction() as conn:
             for role, content, citations in (("user", question, []), ("assistant", answer["answer"], answer["citations"])):
+                stamp = datetime.now(UTC).isoformat(timespec="microseconds") if self.postgres else utc_now()
                 conn.execute("INSERT INTO conversation_messages VALUES (?, ?, ?, ?, ?, ?, ?)",
-                             (uuid.uuid4().hex, audit_id, owner_id, role, content, json.dumps(citations), utc_now()))
+                             (uuid.uuid4().hex, audit_id, owner_id, role, content, json.dumps(citations), stamp))
 
     def get_conversation(self, audit_id: str, owner_id: str, limit: int = 100) -> list[dict]:
         with self.connect() as conn:
+            order_key = "created_at DESC, id DESC" if self.postgres else "rowid DESC"
             rows = conn.execute("SELECT id, role, content, citations_json, created_at FROM conversation_messages "
-                                "WHERE audit_id = ? AND owner_id = ? ORDER BY rowid DESC LIMIT ?", (audit_id, owner_id, limit)).fetchall()
+                                f"WHERE audit_id = ? AND owner_id = ? ORDER BY {order_key} LIMIT ?", (audit_id, owner_id, limit)).fetchall()
         return [dict(id=r["id"], role=r["role"], content=r["content"], citations=json.loads(r["citations_json"]),
                      created_at=r["created_at"]) for r in reversed(rows)]
 
@@ -463,6 +532,24 @@ class Database:
         checkpointed and truncated afterwards; see docs/SECURITY.md for what this does and does not guarantee.
         """
         counts = {"deleted_audits": 0, "deleted_reports": 0, "deleted_findings": 0}
+        if self.postgres:
+            with self.transaction() as conn:
+                for start in range(0, len(audit_ids), 500):
+                    chunk = audit_ids[start:start + 500]
+                    if not chunk:
+                        continue
+                    marks = ",".join("?" * len(chunk))
+                    ids = [r[0] for r in conn.execute(
+                        f"SELECT id FROM audits WHERE id IN ({marks}) AND status IN {TERMINAL_STATUSES} FOR UPDATE", chunk)]
+                    if not ids:
+                        continue
+                    marks = ",".join("?" * len(ids))
+                    counts["deleted_reports"] += conn.execute(f"SELECT COUNT(*) FROM reports WHERE audit_id IN ({marks})", ids).fetchone()[0]
+                    counts["deleted_findings"] += conn.execute(f"SELECT COUNT(*) FROM findings WHERE audit_id IN ({marks})", ids).fetchone()[0]
+                    counts["deleted_audits"] += conn.execute(f"DELETE FROM audits WHERE id IN ({marks})", ids).rowcount
+                self._record_retention_run(conn, ran_at=ran_at, trigger=trigger, retention_days=retention_days,
+                                           cutoff=cutoff, skipped_undated=skipped_undated, **counts)
+            return dict(counts, wal_checkpoint_complete=None)
         with self._write_lock, self.connect() as conn:
             conn.execute("PRAGMA secure_delete = ON")
             try:

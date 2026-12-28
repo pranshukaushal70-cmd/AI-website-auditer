@@ -128,6 +128,9 @@ class JobManager:
             event.set()
         self._pool.shutdown(wait=True, cancel_futures=True)
 
+    def healthy(self) -> bool:
+        return not self._pool._shutdown
+
     # --- execution ----------------------------------------------------------------------------
 
     def _run_safely(self, audit_id: str, url: str, max_pages: int, external_corroboration: bool = False) -> None:

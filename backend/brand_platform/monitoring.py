@@ -44,6 +44,9 @@ class MonitoringScheduler:
         self._stop.set()
         self._thread.join(timeout=5)
 
+    def healthy(self) -> bool:
+        return self._thread.is_alive() and not self._stop.is_set()
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:

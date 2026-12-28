@@ -8,10 +8,8 @@ import io
 import logging
 import re
 import sqlite3
-import threading
 import time
 import uuid
-from collections import deque
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -33,6 +31,7 @@ from .logging_setup import configure_logging, request_id_var
 from .monitoring import MonitoringScheduler, next_due
 from .pdf_extensions import competitor_pdf, history_pdf
 from .pdf_report import render_pdf
+from .postgres import integrity_error as pg_integrity_error
 from .prioritization import MODEL_VERSION
 from .retention import RetentionScheduler
 from .runner import AdmissionError, JobManager, engine_version
@@ -66,26 +65,6 @@ class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, details=None):
         super().__init__(message)
         self.status, self.code, self.message, self.details = status, code, message, details
-
-
-class CreationRateLimiter:
-    """Sliding-window limit on audit creation per client address (in-memory, single node)."""
-
-    def __init__(self, limit: int = 12, window_seconds: float = 600.0):
-        self.limit, self.window = limit, window_seconds
-        self._hits: dict[str, deque] = {}
-        self._lock = threading.Lock()
-
-    def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            hits = self._hits.setdefault(key, deque())
-            while hits and now - hits[0] > self.window:
-                hits.popleft()
-            if len(hits) >= self.limit:
-                return False
-            hits.append(now)
-            return True
 
 
 def _error(status: int, code: str, message: str, details=None) -> JSONResponse:
@@ -137,14 +116,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.db = Database(settings.db_path)
+        app.state.db = Database(settings.db_target)
         app.state.auth = AuthStore(app.state.db)
         app.state.jobs = JobManager(settings, app.state.db)
-        app.state.rate_limiter = CreationRateLimiter(limit=settings.creation_rate_limit)
-        app.state.assistant_limiter = CreationRateLimiter(limit=20)
-        app.state.login_limiter = CreationRateLimiter(limit=8, window_seconds=900)
-        app.state.login_ip_limiter = CreationRateLimiter(limit=40, window_seconds=900)
-        app.state.register_limiter = CreationRateLimiter(limit=4, window_seconds=3600)
         # Retention runs only when a policy is configured; it never blocks startup and stops before the job runner.
         app.state.retention = RetentionScheduler(app.state.db, settings.retention_days) if settings.retention_days else None
         if app.state.retention:
@@ -156,6 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if app.state.retention:
             app.state.retention.stop()
         app.state.jobs.shutdown()
+        app.state.db.close()
 
     # No interactive docs page (security phase 7, M3A): FastAPI's Swagger UI loads an unpinned script from a CDN with
     # no integrity check, on this origin and outside the CSP. The schema stays available at /api/openapi.json.
@@ -241,6 +216,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- meta -------------------------------------------------------------------------------
 
+    @app.get("/api/live")
+    def live():
+        return {"status": "alive"}
+
+    @app.get("/api/ready")
+    def ready(request: Request):
+        schema_version = db(request).schema_version()
+        if not request.app.state.monitor.healthy() or not request.app.state.jobs.healthy():
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return {"status": "ready", "schema_version": schema_version}
+
     @app.get("/api/health")
     def health(request: Request):
         return {"status": "ok", "version": __version__, "schema_version": db(request).schema_version()}
@@ -266,11 +252,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/auth/register", status_code=201)
     def register(body: RegisterBody, request: Request):
-        if not request.app.state.register_limiter.allow(request.client.host if request.client else "unknown"):
+        if not db(request).allow_rate_limit("register", request.client.host if request.client else "unknown", 4, 3600):
             raise ApiError(429, "rate_limited", "Too many registration attempts. Try again later.")
         try:
             user = request.app.state.auth.register(body.email, body.display_name, body.password)
-        except sqlite3.IntegrityError as exc:
+        except (sqlite3.IntegrityError, pg_integrity_error()) as exc:
             raise ApiError(409, "email_in_use", "This email address is already registered.") from exc
         except ValueError as exc:
             raise ApiError(422, "invalid_registration", str(exc)) from exc
@@ -280,7 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def login(body: LoginBody, request: Request):
         ip = request.client.host if request.client else "unknown"
         key = ip + ":" + body.email.strip().lower()
-        if not request.app.state.login_ip_limiter.allow(ip) or not request.app.state.login_limiter.allow(key):
+        if not db(request).allow_rate_limit("login_ip", ip, 40, 900) or not db(request).allow_rate_limit("login_key", key, 8, 900):
             raise ApiError(429, "rate_limited", "Too many login attempts. Try again later.")
         user = request.app.state.auth.authenticate(body.email, body.password)
         if not user:
@@ -323,7 +309,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create_audit(body: CreateAuditRequest, request: Request):
         owner_id = require_user(request, write=True)
         client = request.client.host if request.client else "unknown"
-        if not request.app.state.rate_limiter.allow(client):
+        if not db(request).allow_rate_limit("audit_create", owner_id or client, settings.creation_rate_limit, 600):
             raise ApiError(429, "rate_limited", "Too many audits were started from this address recently.")
         try:
             target = validate_audit_url(body.url, settings.allowed_ports, settings.local_fixture_port)
@@ -403,7 +389,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/audits/{audit_id}/recommendations/enhance")
     def enhance_recommendations(audit_id: str, request: Request):
         audit = load_audit(request, audit_id)
-        if not request.app.state.assistant_limiter.allow(request.client.host if request.client else "unknown"):
+        if not db(request).allow_rate_limit("assistant", request.client.host if request.client else "unknown", 20, 600):
             raise ApiError(429, "rate_limited", "Too many AI requests from this address.")
         result = agents.MasterOrchestratorAgent().run(load_report(request, audit), audit["url"])
         enhanced = llm.enhance(result["recommendations"])
@@ -413,7 +399,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/audits/{audit_id}/assistant")
     def ask_assistant(audit_id: str, body: AssistantQuestion, request: Request):
         audit = load_audit(request, audit_id)
-        if not request.app.state.assistant_limiter.allow(request.client.host if request.client else "unknown"):
+        if not db(request).allow_rate_limit("assistant", request.client.host if request.client else "unknown", 20, 600):
             raise ApiError(429, "rate_limited", "Too many assistant questions from this address.")
         answer = agents.answer_question(load_report(request, audit), audit["url"], body.question)
         if settings.auth_required:
@@ -474,7 +460,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                               body.label.strip() or target.host)
         except UnsafeURLError as exc:
             raise ApiError(422, exc.code, exc.message) from exc
-        except sqlite3.IntegrityError as exc:
+        except (sqlite3.IntegrityError, pg_integrity_error()) as exc:
             raise ApiError(409, "competitor_exists", "This competitor host is already in your workspace.") from exc
 
     def competitor_or_404(request: Request, competitor_id: str, *, write: bool = False) -> dict:
@@ -590,7 +576,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                          next_due(body.frequency))
         except UnsafeURLError as exc:
             raise ApiError(422, exc.code, exc.message) from exc
-        except sqlite3.IntegrityError as exc:
+        except (sqlite3.IntegrityError, pg_integrity_error()) as exc:
             raise ApiError(409, "watch_exists", "This host is already on your watchlist.") from exc
 
     def watch_or_404(request: Request, watch_id: str, *, write: bool = False) -> dict:
