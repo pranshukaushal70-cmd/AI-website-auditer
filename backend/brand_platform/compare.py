@@ -62,6 +62,11 @@ def compare_runs(base_audit: dict, base_findings: list[dict], base_report: dict 
     if base_audit["max_pages"] != target_audit["max_pages"]:
         caveats.append(f"Page budgets differ ({base_audit['max_pages']} vs {target_audit['max_pages']}); "
                        "differences may reflect sampling rather than site changes.")
+    incompatible_method = (base_audit.get("engine_version") != target_audit.get("engine_version") or
+                           (base_report or {}).get("readiness", {}).get("method") !=
+                           (target_report or {}).get("readiness", {}).get("method"))
+    if incompatible_method:
+        caveats.append("Audit or readiness methodology changed; the score delta is suppressed.")
     base_pages = set(((base_report or {}).get("scope") or {}).get("audited_urls", []) or [])
     target_pages = set(((target_report or {}).get("scope") or {}).get("audited_urls", []) or [])
     if base_pages and target_pages and base_pages != target_pages:
@@ -72,7 +77,7 @@ def compare_runs(base_audit: dict, base_findings: list[dict], base_report: dict 
     def score(a: dict):
         return a.get("readiness_score")
 
-    delta = None if score(base_audit) is None or score(target_audit) is None else round(score(target_audit) - score(base_audit), 1)
+    delta = None if incompatible_method or score(base_audit) is None or score(target_audit) is None else round(score(target_audit) - score(base_audit), 1)
     return {
         "base": {k: base_audit[k] for k in ("id", "url", "status", "created_at", "readiness_score")},
         "target": {k: target_audit[k] for k in ("id", "url", "status", "created_at", "readiness_score")},

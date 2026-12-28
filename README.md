@@ -1,5 +1,13 @@
 # Brand AI-Readiness Audit - Agent Skill Marketplace
 
+## Phase 5 local SaaS workspace
+
+The current FastAPI/React application adds local accounts and owner-scoped audits to the existing marketplace engine. Start the backend with `cd backend; ..\.venv\Scripts\python.exe -m brand_platform --port 8001` after building the frontend with `cd frontend; npm.cmd run build`, then open `http://127.0.0.1:8001/`. The service is for loopback use; this is not a public deployment recipe.
+
+Register an account in the UI, then create audits, add registered competitors, view the historical timeline, or configure a daily/weekly/monthly local watchlist. Competitor and timeline views derive from stored reports; they suppress deltas when scoring versions or sampled scopes are incompatible. Watchlist audits run only while this process is running. Existing unowned audits are preserved and hidden until an operator explicitly claims them using `python -m brand_platform.claim_legacy --email address@example.com` (preview) and the same command with `--apply`.
+
+The optional Gemini enhancement uses `GEMINI_API_KEY` and defaults to `gemini-3.5-flash-lite`; set `BRAND_PLATFORM_GEMINI_MODEL` to another available model if needed. `BRAND_PLATFORM_OLLAMA_MODEL` selects a local Ollama model when no Gemini key is present. Without either, recommendations and assistant responses use the deterministic evidence-grounded path. See [authentication](docs/AUTHENTICATION.md), [Phase 5 architecture](docs/PHASE5_SAAS.md), and [Gemini configuration](docs/GEMINI_CONFIG.md).
+
 > Phase 2 worktree note: additive typed check evidence, `intelligence-v1` category diagnostics,
 > sampled technical signals and opt-in experimental `llms.txt` discovery are documented in
 > `docs/PHASE2_SCORING.md`. The original marketplace report and API fields remain available.

@@ -8,7 +8,7 @@ vi.mock("../api", () => ({ api: { recommendations: vi.fn(async () => ({
   progress: { completed: 1, total: 1 }, evidence_note: "Only verified evidence.",
   recommendations: [], action_plan: { groups: { critical_fixes: [], quick_wins: [], short_term: [], long_term: [] },
     note: "Effort is estimated." },
-})), askAssistant: vi.fn(async () => ({ answer: "Review `technical.viewport_check` first.", citations: ["technical.viewport_check"] })) } }));
+})), conversation: vi.fn(async () => ({ items: [] })), askAssistant: vi.fn(async () => ({ answer: "Review `technical.viewport_check` first.", citations: ["technical.viewport_check"] })) } }));
 
 test("shows agent completion and honest empty evidence state", async () => {
   render(<AgentPanel auditId="a" />);

@@ -46,3 +46,6 @@ Run independent real-site evaluations when outbound network access is available;
 # Phase 5 security gate — 2026-12-28
 
 Authentication and owner-scoped audits are the prerequisite for competitor, history and monitoring features. The next work adds competitor sites and comparable audit views, then historical trends and local watchlists. Public deployment remains a separate future project requiring TLS, durable rate limiting, account recovery and infrastructure review.
+# Post-Phase 5 roadmap — 2026-12-28
+
+Phase 5 implements local authentication, tenant isolation, competitor comparison, historical analytics and in-process monitoring. Phase 6 should focus on a reviewed public deployment architecture: TLS and proxy trust configuration, durable distributed queues/scheduling, Redis or persistent abuse controls, PostgreSQL migration with row-level defense, email-based recovery, backup/restore drills, production-safe isolated rendering and broader accessibility/security review. It should also add paginated analytics for large histories and externally validated real-site evaluation when access is available. Deployment is not part of Phase 5; the older proposals below are retained as planning history.

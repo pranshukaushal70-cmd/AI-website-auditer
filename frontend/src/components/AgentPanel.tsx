@@ -30,6 +30,8 @@ export function AgentPanel({ auditId }: { auditId: string }) {
     setAnalysis(null); setMessages([]); setError("");
     api.recommendations(auditId).then((result) => { if (live) setAnalysis(result); })
       .catch((err: Error) => { if (live) setError(err.message); });
+    api.conversation(auditId).then((result) => { if (live) setMessages((current) => current.length ? current : result.items); })
+      .catch(() => { /* A report can still be used if conversation history is unavailable. */ });
     return () => { live = false; };
   }, [auditId]);
 
@@ -103,7 +105,7 @@ export function AgentPanel({ auditId }: { auditId: string }) {
     </>}
     <div className="panel assistant-panel" aria-labelledby="assistant-heading"><div className="panel-title"><div><div className="eyebrow">ASK YOUR REPORT</div><h3 id="assistant-heading">Audit assistant</h3></div>
       <span className="badge badge-info">Deterministic · evidence-grounded</span></div>
-      <p className="small muted">Conversation history is kept in this page session. Responses cite check IDs from this report.</p>
+      <p className="small muted">Conversation history is saved under this audit in your workspace. Responses cite check IDs from this report.</p>
       <div className="chat-suggestions" aria-label="Suggested questions">{suggestions.map((prompt) => <button key={prompt} type="button" onClick={() => void askQuestion(prompt)} disabled={asking}>{prompt}</button>)}</div>
       <div className="chat-transcript" role="log" aria-label="Audit conversation" aria-live="polite">
         {messages.length === 0 && <div className="chat-empty">Ask about a score, an unavailable check or what to fix first.</div>}

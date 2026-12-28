@@ -51,6 +51,19 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft), transparent 
 .account-links { display: flex; gap: 13px; align-items: center; font-size: .8rem; }
 .account-links button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
 .account-link { font-size: .8rem; white-space: nowrap; }
+.competitor-add { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto; align-items: end; gap: 14px; }
+.competitor-add h2 { grid-column: 1 / -1; margin: 0; }.competitor-add .field { min-width: 0; }
+.competitor-site p { overflow-wrap: anywhere; }.competitor-site .row { flex-wrap: wrap; }
+.comparison-form { display: grid; gap: 18px; }.comparison-form .grid { margin: 0; }
+.comparison-layout { display: grid; grid-template-columns: minmax(250px,320px) minmax(0,1fr); align-items: center; gap: 25px; }
+.radar-chart { width: 100%; max-width: 350px; }.comparison-result .table-wrap { min-width: 0; }
+.comparison-evidence { padding: 14px; border: 1px solid var(--line); border-radius: 11px; margin: 10px 0; overflow-wrap: anywhere; }
+.comparison-evidence p { margin: 6px 0; }.comparison-evidence a { display: block; font-size: .78rem; overflow-wrap: anywhere; }
+.analytics-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }.analytics-filters .field { min-width: 0; }
+.trend-chart { display: block; width: min(100%, 680px); margin: 10px auto 24px; overflow: visible; }
+.monitor-site .grid { margin: 14px 0; }.monitor-site .grid p { margin: 3px 0; }
+.monitor-actions { flex-wrap: wrap; gap: 8px; }.notification-list { display: grid; gap: 12px; }
+.notification-item p { margin: 8px 0 15px; }.notification-unread { border-left: 3px solid var(--accent); }
 
 /* Shell */
 .topbar { background: color-mix(in srgb, var(--paper), transparent 7%); border-bottom-color: var(--line); backdrop-filter: blur(20px); }
@@ -188,6 +201,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft), transparent 
 @keyframes shimmer { to { background-position-x: -200%; } }
 
 @media (max-width: 1100px) {
+  .comparison-layout { grid-template-columns: 1fr; }.radar-chart { margin: auto; }
+  .analytics-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .grid-4 { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .filters .toggle { white-space: normal; }
@@ -214,6 +229,9 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft), transparent 
   .focus-categories { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 560px) {
+  .workspace-sidebar nav { flex-wrap: wrap; overflow-x: visible; gap: 2px 5px; }
+  .workspace-sidebar a { min-height: 34px; padding: 5px 9px; font-size: .78rem; }
+  .competitor-add,.analytics-filters { grid-template-columns: 1fr; }
   .topbar-inner { height: 62px; padding: 0 16px; }
   .wordmark-sub { display: none; }
   .topbar:not(.topbar-workspace) .nav { display: none; }

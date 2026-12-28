@@ -57,7 +57,7 @@ def test_tenant_scoping_and_idor_on_every_audit_view(tmp_path):
         assert alice.get(f"/api/audits/{aid}").status_code == 200
         assert bob.get("/api/audits").json()["total"] == 0
         assert alice.get("/api/audits").json()["total"] == 1
-        for suffix in ("", "/findings", "/report", "/readiness", "/intelligence", "/recommendations",
+        for suffix in ("", "/findings", "/report", "/readiness", "/intelligence", "/recommendations", "/conversation",
                        "/report.json", "/report.pdf"):
             assert bob.get(f"/api/audits/{aid}{suffix}").status_code == 404, suffix
         assert bob.post(f"/api/audits/{aid}/cancel", headers={"X-CSRF-Token": b["csrf_token"]}).status_code == 404
@@ -65,6 +65,22 @@ def test_tenant_scoping_and_idor_on_every_audit_view(tmp_path):
                         headers={"X-CSRF-Token": b["csrf_token"]}).status_code == 404
         assert bob.post(f"/api/audits/{aid}/recommendations/enhance", headers={"X-CSRF-Token": b["csrf_token"]}).status_code == 404
         assert bob.get("/api/compare", params={"base": aid, "target": uuid.uuid4().hex}).status_code == 404
+
+
+def test_conversation_history_is_persisted_under_the_owner(tmp_path):
+    app = create_app(make_settings(tmp_path, auth_required=True))
+    with local_test_client(app) as alice, local_test_client(app) as bob:
+        a, _ = signup(alice, "alice"), signup(bob, "bob")
+        aid = uuid.uuid4().hex
+        app.state.db.create_audit(aid, "https://example.com/", "example.com", 1, "test", owner_id=a["user"]["id"])
+        app.state.db.store_result(aid, {"checks": [], "scope": {}, "execution": {}}, [], {"status": "completed"})
+        answer = alice.post(f"/api/audits/{aid}/assistant", json={"question": "What should I fix first?"},
+                            headers={"X-CSRF-Token": a["csrf_token"]})
+        assert answer.status_code == 200
+        items = alice.get(f"/api/audits/{aid}/conversation").json()["items"]
+        assert [item["role"] for item in items] == ["user", "assistant"]
+        assert items[1]["content"] == answer.json()["answer"]
+        assert bob.get(f"/api/audits/{aid}/conversation").status_code == 404
 
 
 def test_legacy_migration_preserves_unclaimed_data(tmp_path, monkeypatch):
@@ -78,6 +94,6 @@ def test_legacy_migration_preserves_unclaimed_data(tmp_path, monkeypatch):
                      (aid, "https://example.com/", "example.com", "completed", 1, "2026-12-01T00:00:00Z"))
     monkeypatch.setattr(db_module, "MIGRATIONS", migrations)
     migrated = Database(path)
-    assert migrated.schema_version() == 4
+    assert migrated.schema_version() == migrations[-1][0]
     assert migrated.get_audit(aid)["owner_id"] is None
     assert Database(path).get_audit(aid)["id"] == aid  # repeat startup is idempotent

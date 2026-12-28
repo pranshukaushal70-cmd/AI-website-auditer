@@ -100,7 +100,7 @@ class JobManager:
     # --- admission ----------------------------------------------------------------------------
 
     def submit(self, url: str, host: str, max_pages: int, external_corroboration: bool = False,
-               owner_id: str | None = None) -> str:
+               owner_id: str | None = None, competitor_id: str | None = None) -> str:
         with self._lock:
             if self.db.count_active() >= self.settings.max_queued_jobs:
                 raise AdmissionError("queue_full", "Too many audits are queued or running. Try again shortly.", 429)
@@ -108,7 +108,8 @@ class JobManager:
             if existing:
                 raise AdmissionError("host_busy", f"An audit of {host} is already in progress ({existing}).", 409)
             audit_id = uuid.uuid4().hex
-            self.db.create_audit(audit_id, url, host, max_pages, engine_version(), external_corroboration, owner_id)
+            self.db.create_audit(audit_id, url, host, max_pages, engine_version(), external_corroboration, owner_id,
+                                 competitor_id)
             self._cancel_events[audit_id] = threading.Event()
         self._pool.submit(self._run_safely, audit_id, url, max_pages, external_corroboration)
         log.info("audit queued", extra={"audit_id": audit_id, "host": host})

@@ -1,0 +1,7 @@
+# Optional Gemini configuration
+
+Set `GEMINI_API_KEY` in the backend process environment, never in source, frontend assets or a committed `.env` file. The default model ID is `gemini-3.5-flash-lite`; override with `BRAND_PLATFORM_GEMINI_MODEL` if that model is unavailable to the account. Google lists that model in its [current model catalog](https://aistudio.google.com/docs/models). Model availability and quotas depend on the account and may change.
+
+The provider calls Google's fixed `generateContent` endpoint with a five-second timeout and bounded JSON output. It sends only trusted deterministic check IDs and fixed remediation text, never crawled page text. Pydantic validates the response shape and the check ID; unsupported promises are rejected. HTTP 400/401/403/404/429, malformed output, timeouts and service failures return the deterministic steps. Token usage is counted from provider metadata, and `BRAND_PLATFORM_LLM_MAX_REQUESTS` caps enhancement calls at five (default three). No paid provider is mandatory. If `GEMINI_API_KEY` is absent, `BRAND_PLATFORM_OLLAMA_MODEL` enables an optional local Ollama model; otherwise the deterministic fallback is used.
+
+No Gemini key was present in the verification environment on 2026-12-28, so no real model response was measured. Tests exercise structured parsing, provider errors and fallback with controlled doubles. A real bounded model call should be repeated in an environment with a valid key and network access before claiming live-model verification.

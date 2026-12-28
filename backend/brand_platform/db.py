@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -104,6 +105,37 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
         "CREATE INDEX idx_audits_owner_created ON audits(owner_id, created_at DESC)",
         "CREATE INDEX idx_audits_owner_host_created ON audits(owner_id, host, created_at DESC)",
     ]),
+    (5, "competitor sites and linked audits", [
+        """CREATE TABLE competitors (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            url TEXT NOT NULL, host TEXT NOT NULL, label TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE(owner_id, host))""",
+        "CREATE INDEX idx_competitors_owner_created ON competitors(owner_id, created_at DESC)",
+        "ALTER TABLE audits ADD COLUMN competitor_id TEXT REFERENCES competitors(id) ON DELETE SET NULL",
+        "CREATE INDEX idx_audits_competitor_created ON audits(competitor_id, created_at DESC)",
+    ]),
+    (6, "watchlist and in-app notifications", [
+        """CREATE TABLE watchlist (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            url TEXT NOT NULL, host TEXT NOT NULL, frequency TEXT NOT NULL CHECK(frequency IN ('daily','weekly','monthly')),
+            enabled INTEGER NOT NULL DEFAULT 1, next_due_at TEXT NOT NULL, last_audit_id TEXT,
+            notified_audit_id TEXT, retry_count INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id, host))""",
+        "CREATE INDEX idx_watchlist_due ON watchlist(enabled, next_due_at)",
+        """CREATE TABLE notifications (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL, message TEXT NOT NULL, audit_id TEXT, created_at TEXT NOT NULL, read_at TEXT)""",
+        "CREATE INDEX idx_notifications_owner_created ON notifications(owner_id, created_at DESC)",
+    ]),
+    (7, "archive competitors without losing linked audit history", [
+        "ALTER TABLE competitors ADD COLUMN archived_at TEXT",
+    ]),
+    (8, "owner-scoped audit conversation history", [
+        """CREATE TABLE conversation_messages (id TEXT PRIMARY KEY,
+            audit_id TEXT NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+            owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+            content TEXT NOT NULL, citations_json TEXT NOT NULL, created_at TEXT NOT NULL)""",
+        "CREATE INDEX idx_conversation_audit_created ON conversation_messages(audit_id, created_at)",
+        "CREATE INDEX idx_conversation_owner_created ON conversation_messages(owner_id, created_at DESC)",
+    ]),
 ]
 
 ACTIVE_STATUSES = ("queued", "running")
@@ -170,12 +202,13 @@ class Database:
     # --- audits -----------------------------------------------------------------------------
 
     def create_audit(self, audit_id: str, url: str, host: str, max_pages: int, engine_version: str,
-                     external_corroboration: bool = False, owner_id: str | None = None) -> None:
+                     external_corroboration: bool = False, owner_id: str | None = None,
+                     competitor_id: str | None = None) -> None:
         with self.transaction() as conn:
             conn.execute(
-                "INSERT INTO audits (id, url, host, status, max_pages, created_at, engine_version, external_corroboration, owner_id) "
-                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)",
-                (audit_id, url, host, max_pages, utc_now(), engine_version, int(bool(external_corroboration)), owner_id),
+                "INSERT INTO audits (id, url, host, status, max_pages, created_at, engine_version, external_corroboration, owner_id, competitor_id) "
+                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+                (audit_id, url, host, max_pages, utc_now(), engine_version, int(bool(external_corroboration)), owner_id, competitor_id),
             )
 
     def update_audit(self, audit_id: str, **fields: Any) -> None:
@@ -274,6 +307,143 @@ class Database:
             else:
                 row = conn.execute("SELECT report_json FROM reports WHERE audit_id = ? AND version = ?", (audit_id, version)).fetchone()
         return json.loads(row[0]) if row else None
+
+    # --- competitor sites --------------------------------------------------------------------
+
+    def add_competitor(self, competitor_id: str, owner_id: str, url: str, host: str, label: str) -> dict:
+        with self.transaction() as conn:
+            existing = conn.execute("SELECT id, archived_at FROM competitors WHERE owner_id = ? AND host = ?",
+                                    (owner_id, host)).fetchone()
+            if existing and existing["archived_at"] is not None:
+                competitor_id = existing["id"]
+                conn.execute("UPDATE competitors SET url = ?, label = ?, archived_at = NULL WHERE id = ?",
+                             (url, label, competitor_id))
+            else:
+                conn.execute("INSERT INTO competitors (id, owner_id, url, host, label, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                             (competitor_id, owner_id, url, host, label, utc_now()))
+            return dict(conn.execute("SELECT * FROM competitors WHERE id = ?", (competitor_id,)).fetchone())
+
+    def list_competitors(self, owner_id: str) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM competitors WHERE owner_id = ? AND archived_at IS NULL ORDER BY created_at DESC",
+                                                  (owner_id,))]
+
+    def get_competitor(self, owner_id: str, competitor_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM competitors WHERE owner_id = ? AND id = ? AND archived_at IS NULL",
+                               (owner_id, competitor_id)).fetchone()
+        return dict(row) if row else None
+
+    def delete_competitor(self, owner_id: str, competitor_id: str) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("UPDATE competitors SET archived_at = ? WHERE owner_id = ? AND id = ? "
+                                     "AND archived_at IS NULL", (utc_now(), owner_id, competitor_id)).rowcount)
+
+    # --- audit conversations -----------------------------------------------------------------
+
+    def append_conversation(self, audit_id: str, owner_id: str, question: str, answer: dict) -> None:
+        with self.transaction() as conn:
+            for role, content, citations in (("user", question, []), ("assistant", answer["answer"], answer["citations"])):
+                conn.execute("INSERT INTO conversation_messages VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (uuid.uuid4().hex, audit_id, owner_id, role, content, json.dumps(citations), utc_now()))
+
+    def get_conversation(self, audit_id: str, owner_id: str, limit: int = 100) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute("SELECT id, role, content, citations_json, created_at FROM conversation_messages "
+                                "WHERE audit_id = ? AND owner_id = ? ORDER BY rowid DESC LIMIT ?", (audit_id, owner_id, limit)).fetchall()
+        return [dict(id=r["id"], role=r["role"], content=r["content"], citations=json.loads(r["citations_json"]),
+                     created_at=r["created_at"]) for r in reversed(rows)]
+
+    # --- monitoring --------------------------------------------------------------------------
+
+    def add_watch(self, watch_id: str, owner_id: str, url: str, host: str, frequency: str, next_due_at: str) -> dict:
+        with self.transaction() as conn:
+            conn.execute("INSERT INTO watchlist (id, owner_id, url, host, frequency, next_due_at, created_at, updated_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (watch_id, owner_id, url, host, frequency, next_due_at, utc_now(), utc_now()))
+            return dict(conn.execute("SELECT * FROM watchlist WHERE id = ?", (watch_id,)).fetchone())
+
+    def get_watch(self, owner_id: str, watch_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM watchlist WHERE owner_id = ? AND id = ?", (owner_id, watch_id)).fetchone()
+        return dict(row) if row else None
+
+    def list_watches(self, owner_id: str) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM watchlist WHERE owner_id = ? ORDER BY created_at DESC",
+                                                  (owner_id,))]
+
+    def update_watch(self, owner_id: str, watch_id: str, *, frequency: str, enabled: bool, next_due_at: str) -> dict | None:
+        with self.transaction() as conn:
+            conn.execute("UPDATE watchlist SET frequency = ?, enabled = ?, next_due_at = ?, updated_at = ? "
+                         "WHERE owner_id = ? AND id = ?", (frequency, int(enabled), next_due_at, utc_now(), owner_id, watch_id))
+            row = conn.execute("SELECT * FROM watchlist WHERE owner_id = ? AND id = ?", (owner_id, watch_id)).fetchone()
+        return dict(row) if row else None
+
+    def delete_watch(self, owner_id: str, watch_id: str) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("DELETE FROM watchlist WHERE owner_id = ? AND id = ?", (owner_id, watch_id)).rowcount)
+
+    def due_watches(self, now: str, limit: int = 10) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM watchlist WHERE enabled = 1 AND next_due_at <= ? "
+                                                  "ORDER BY next_due_at LIMIT ?", (now, limit))]
+
+    def claim_watch(self, watch_id: str, now: str, lease_until: str) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("UPDATE watchlist SET next_due_at = ?, updated_at = ? WHERE id = ? "
+                                     "AND enabled = 1 AND next_due_at <= ? AND (last_audit_id IS NULL OR "
+                                     "NOT EXISTS (SELECT 1 FROM audits WHERE id = watchlist.last_audit_id "
+                                     "AND status IN ('queued', 'running')))",
+                                     (lease_until, now, watch_id, now)).rowcount)
+
+    def claim_watch_manual(self, owner_id: str, watch_id: str, lease_until: str) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("UPDATE watchlist SET next_due_at = ?, updated_at = ? "
+                                     "WHERE id = ? AND owner_id = ? AND (last_audit_id IS NULL OR "
+                                     "NOT EXISTS (SELECT 1 FROM audits WHERE id = watchlist.last_audit_id "
+                                     "AND status IN ('queued', 'running')))",
+                                     (lease_until, utc_now(), watch_id, owner_id)).rowcount)
+
+    def record_watch_start(self, watch_id: str, audit_id: str, next_due_at: str) -> None:
+        with self.transaction() as conn:
+            conn.execute("UPDATE watchlist SET last_audit_id = ?, next_due_at = ?, retry_count = 0, "
+                         "last_error = NULL, updated_at = ? WHERE id = ?", (audit_id, next_due_at, utc_now(), watch_id))
+
+    def record_watch_failure(self, watch_id: str, error: str, retry_count: int, next_due_at: str) -> None:
+        with self.transaction() as conn:
+            conn.execute("UPDATE watchlist SET retry_count = ?, last_error = ?, next_due_at = ?, updated_at = ? WHERE id = ?",
+                         (retry_count, error[:300], next_due_at, utc_now(), watch_id))
+
+    def pending_watch_results(self) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM watchlist WHERE last_audit_id IS NOT NULL "
+                                                  "AND (notified_audit_id IS NULL OR notified_audit_id != last_audit_id)")]
+
+    def notify_watch_result(self, watch_id: str, owner_id: str, audit_id: str, kind: str, message: str) -> None:
+        with self.transaction() as conn:
+            row = conn.execute("SELECT 1 FROM watchlist WHERE id = ? AND owner_id = ? AND last_audit_id = ? "
+                               "AND (notified_audit_id IS NULL OR notified_audit_id != ?)",
+                               (watch_id, owner_id, audit_id, audit_id)).fetchone()
+            if row:
+                conn.execute("INSERT INTO notifications VALUES (?, ?, ?, ?, ?, ?, NULL)",
+                             (uuid.uuid4().hex, owner_id, kind, message[:1000], audit_id, utc_now()))
+                conn.execute("UPDATE watchlist SET notified_audit_id = ? WHERE id = ?", (audit_id, watch_id))
+
+    def list_notifications(self, owner_id: str, limit: int = 50) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE owner_id = ? "
+                                                  "ORDER BY created_at DESC LIMIT ?", (owner_id, limit))]
+
+    def add_notification(self, owner_id: str, kind: str, message: str, audit_id: str | None = None) -> None:
+        with self.transaction() as conn:
+            conn.execute("INSERT INTO notifications VALUES (?, ?, ?, ?, ?, ?, NULL)",
+                         (uuid.uuid4().hex, owner_id, kind, message[:1000], audit_id, utc_now()))
+
+    def read_notification(self, owner_id: str, notification_id: str) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("UPDATE notifications SET read_at = ? WHERE owner_id = ? AND id = ?",
+                                     (utc_now(), owner_id, notification_id)).rowcount)
 
 
     # --- retention ---------------------------------------------------------------------------

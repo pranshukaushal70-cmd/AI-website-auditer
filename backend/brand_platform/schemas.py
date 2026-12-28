@@ -47,6 +47,25 @@ class Audit(BaseModel):
     engine_version: str | None
     report_version: int | None
     external_corroboration: bool | None = None  # None: audit predates consent recording ("not recorded")
+    competitor_id: str | None = None
+
+
+class CompetitorBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048)
+    label: str = Field(default="", max_length=100)
+
+
+class WatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048)
+    frequency: Literal["daily", "weekly", "monthly"] = "weekly"
+
+
+class WatchUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    frequency: Literal["daily", "weekly", "monthly"]
+    enabled: bool = Field(strict=True)
 
 
 class AuditList(BaseModel):

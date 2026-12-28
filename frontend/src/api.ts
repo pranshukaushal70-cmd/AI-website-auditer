@@ -29,7 +29,33 @@ export interface Audit {
   report_version: number | null;
   /** Per-audit consent for Wikipedia/Wikidata lookups; null for audits created before consent was recorded. */
   external_corroboration?: boolean | null;
+  competitor_id?: string | null;
 }
+
+export interface Competitor { id: string; owner_id: string; url: string; host: string; label: string; created_at: string }
+export interface CompetitiveView {
+  base: { audit_id: string; url: string; overall: number | null; readiness: number | null; pages_checked: number | null;
+    evidence_coverage: { observed: number; unavailable: number; inconclusive: number } };
+  competitor: CompetitiveView["base"];
+  model: string; comparable: boolean; caveats: string[];
+  categories: Record<string, { base: number | null; competitor: number | null; delta: number | null;
+    base_coverage: number | null; competitor_coverage: number | null }>;
+  observed_gaps: { check_id: string; category: string; evidence: string; source_urls: string[]; severity: string; confidence: number }[];
+  observed_strengths: CompetitiveView["observed_gaps"];
+  note: string;
+}
+export interface TimelinePoint {
+  audit_id: string; at: string; status: string; readiness: number | null; engine_version: string | null;
+  scoring_model: string; readiness_method: string | null; pages_checked: number | null;
+  categories: Record<string, number | null>; coverage: { observed: number; unavailable: number; inconclusive: number };
+  change: { new: number; resolved: number; recurring: number; inconclusive: number; readiness_delta: number | null } | null;
+  comparable_to_previous: boolean | null; caveats: string[];
+}
+export interface Timeline { host: string; from: string | null; to: string | null; points: TimelinePoint[]; count: number; note: string }
+export interface WatchedSite { id: string; owner_id: string; url: string; host: string; frequency: "daily" | "weekly" | "monthly";
+  enabled: number; next_due_at: string; last_audit_id: string | null; notified_audit_id: string | null;
+  retry_count: number; last_error: string | null; created_at: string }
+export interface Notification { id: string; kind: string; message: string; audit_id: string | null; created_at: string; read_at: string | null }
 
 export type Severity = "critical" | "high" | "medium";
 export type Category = "technical" | "trust" | "engagement";
@@ -270,8 +296,39 @@ export const api = {
   enhanceRecommendations: (id: string) => request<AgentAnalysis>(`/audits/${encodeURIComponent(id)}/recommendations/enhance`, { method: "POST" }),
   askAssistant: (id: string, question: string) => request<AssistantAnswer>(`/audits/${encodeURIComponent(id)}/assistant`,
     { method: "POST", body: JSON.stringify({ question }) }),
+  conversation: (id: string) => request<{ items: { id: string; role: "user" | "assistant"; content: string;
+    citations: string[]; created_at: string }[] }>(`/audits/${encodeURIComponent(id)}/conversation`),
   compare: (base: string, target: string) =>
     request<CompareResult>(`/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`),
+  competitors: () => request<{ items: Competitor[] }>("/competitors"),
+  addCompetitor: (url: string, label: string) => request<Competitor>("/competitors", {
+    method: "POST", body: JSON.stringify({ url, label }),
+  }),
+  removeCompetitor: (id: string) => request<{ status: string }>(`/competitors/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  auditCompetitor: (id: string) => request<Audit>(`/competitors/${encodeURIComponent(id)}/audit`, { method: "POST" }),
+  compareCompetitor: (base: string, target: string) => request<CompetitiveView>(`/competitors/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`),
+  competitorExportUrl: (base: string, target: string, format: "csv" | "pdf") =>
+    `${BASE}/competitors/compare.${format}?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`,
+  timeline: (host: string, start?: string, end?: string) => {
+    const q = new URLSearchParams({ host }); if (start) q.set("start", start); if (end) q.set("end", end);
+    return request<Timeline>(`/analytics/timeline?${q}`);
+  },
+  timelineExportUrl: (host: string, format: "csv" | "pdf", start?: string, end?: string) => {
+    const q = new URLSearchParams({ host }); if (start) q.set("start", start); if (end) q.set("end", end);
+    return `${BASE}/analytics/timeline.${format}?${q}`;
+  },
+  watchlist: () => request<{ items: WatchedSite[] }>("/watchlist"),
+  addWatch: (url: string, frequency: WatchedSite["frequency"]) => request<WatchedSite>("/watchlist", {
+    method: "POST", body: JSON.stringify({ url, frequency }),
+  }),
+  updateWatch: (id: string, frequency: WatchedSite["frequency"], enabled: boolean) => request<WatchedSite>(`/watchlist/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: JSON.stringify({ frequency, enabled }),
+  }),
+  removeWatch: (id: string) => request<{ status: string }>(`/watchlist/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  runWatch: (id: string) => request<Audit>(`/watchlist/${encodeURIComponent(id)}/run`, { method: "POST" }),
+  cancelWatch: (id: string) => request<{ status: string }>(`/watchlist/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  notifications: () => request<{ items: Notification[] }>("/notifications"),
+  readNotification: (id: string) => request<{ status: string }>(`/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
   exportUrl: (id: string, format: "json" | "pdf") => `${BASE}/audits/${encodeURIComponent(id)}/report.${format}`,
 };
 

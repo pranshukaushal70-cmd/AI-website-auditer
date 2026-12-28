@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import hmac
+import io
 import logging
 import re
 import sqlite3
@@ -11,6 +13,7 @@ import time
 import uuid
 from collections import deque
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -19,18 +22,32 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, agents, intelligence, llm, readiness
+from . import __version__, agents, analytics, intelligence, llm, readiness
 from .auth import COOKIE, SESSION_DAYS, AuthStore, LoginBody, PasswordBody, ProfileBody, RegisterBody
 from .compare import compare_runs
+from .competitor import compare_competitors
 from .config import Settings
 from .db import Database
 from .exposure import ExposureGuard, is_loopback_origin
 from .logging_setup import configure_logging, request_id_var
+from .monitoring import MonitoringScheduler, next_due
+from .pdf_extensions import competitor_pdf, history_pdf
 from .pdf_report import render_pdf
 from .prioritization import MODEL_VERSION
 from .retention import RetentionScheduler
 from .runner import AdmissionError, JobManager, engine_version
-from .schemas import AssistantQuestion, Audit, AuditList, AuditStatus, CreateAuditRequest, FindingList, PublicConfig
+from .schemas import (
+    AssistantQuestion,
+    Audit,
+    AuditList,
+    AuditStatus,
+    CompetitorBody,
+    CreateAuditRequest,
+    FindingList,
+    PublicConfig,
+    WatchBody,
+    WatchUpdate,
+)
 from .urlsafety import UnsafeURLError, validate_audit_url
 
 log = logging.getLogger("brand_platform.api")
@@ -132,7 +149,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.retention = RetentionScheduler(app.state.db, settings.retention_days) if settings.retention_days else None
         if app.state.retention:
             app.state.retention.start()
+        app.state.monitor = MonitoringScheduler(app.state.db, app.state.jobs, settings)
+        app.state.monitor.start()
         yield
+        app.state.monitor.stop()
         if app.state.retention:
             app.state.retention.stop()
         app.state.jobs.shutdown()
@@ -142,7 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Brand AI-Readiness Intelligence Platform API", version=__version__, lifespan=lifespan,
                   docs_url=None, openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PATCH"],
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PATCH", "DELETE"],
                        allow_headers=["Content-Type", "X-Request-ID", "X-CSRF-Token"],
                        expose_headers=["X-Request-ID", "Content-Disposition"])
     # Added after CORS so it runs before it; request_context (below) wraps both, so rejections still
@@ -395,7 +415,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audit = load_audit(request, audit_id)
         if not request.app.state.assistant_limiter.allow(request.client.host if request.client else "unknown"):
             raise ApiError(429, "rate_limited", "Too many assistant questions from this address.")
-        return agents.answer_question(load_report(request, audit), audit["url"], body.question)
+        answer = agents.answer_question(load_report(request, audit), audit["url"], body.question)
+        if settings.auth_required:
+            db(request).append_conversation(audit_id, audit["owner_id"], body.question, answer)
+        return answer
+
+    @app.get("/api/audits/{audit_id}/conversation")
+    def audit_conversation(audit_id: str, request: Request):
+        audit = load_audit(request, audit_id)
+        return {"items": db(request).get_conversation(audit_id, audit["owner_id"]) if settings.auth_required else []}
 
     @app.get("/api/audits/{audit_id}/report.json")
     def export_json(audit_id: str, request: Request):
@@ -430,6 +458,189 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         d = db(request)
         return compare_runs(base_audit, d.get_findings(base), d.get_report(base),
                             target_audit, d.get_findings(target), d.get_report(target))
+
+    # --- competitor sites --------------------------------------------------------------------
+
+    @app.get("/api/competitors")
+    def list_competitors(request: Request):
+        return {"items": db(request).list_competitors(require_user(request))}
+
+    @app.post("/api/competitors", status_code=201)
+    def add_competitor(body: CompetitorBody, request: Request):
+        owner_id = require_user(request, write=True)
+        try:
+            target = validate_audit_url(body.url, settings.allowed_ports, settings.local_fixture_port)
+            return db(request).add_competitor(uuid.uuid4().hex, owner_id, target.url, target.host,
+                                              body.label.strip() or target.host)
+        except UnsafeURLError as exc:
+            raise ApiError(422, exc.code, exc.message) from exc
+        except sqlite3.IntegrityError as exc:
+            raise ApiError(409, "competitor_exists", "This competitor host is already in your workspace.") from exc
+
+    def competitor_or_404(request: Request, competitor_id: str, *, write: bool = False) -> dict:
+        owner_id = require_user(request, write=write)
+        item = db(request).get_competitor(owner_id, competitor_id) if _AUDIT_ID.match(competitor_id) else None
+        if not item:
+            raise ApiError(404, "competitor_not_found", "No competitor exists with this id.")
+        return item
+
+    @app.delete("/api/competitors/{competitor_id}")
+    def remove_competitor(competitor_id: str, request: Request):
+        item = competitor_or_404(request, competitor_id, write=True)
+        db(request).delete_competitor(item["owner_id"], item["id"])
+        return {"status": "removed"}
+
+    @app.post("/api/competitors/{competitor_id}/audit", status_code=202, response_model=Audit)
+    def audit_competitor(competitor_id: str, request: Request):
+        item = competitor_or_404(request, competitor_id, write=True)
+        try:
+            target = validate_audit_url(item["url"], settings.allowed_ports, settings.local_fixture_port)
+            aid = request.app.state.jobs.submit(target.url, target.host, settings.default_max_pages, False,
+                                                item["owner_id"], item["id"])
+        except UnsafeURLError as exc:
+            raise ApiError(422, exc.code, exc.message) from exc
+        except AdmissionError as exc:
+            raise ApiError(exc.status, exc.code, exc.message) from exc
+        return db(request).get_audit(aid)
+
+    def competitor_result(request: Request, base: str, target: str) -> dict:
+        left, right = load_audit(request, base), load_audit(request, target)
+        if base == target:
+            raise ApiError(422, "same_audit", "Choose two different audits.")
+        if not right.get("competitor_id"):
+            raise ApiError(422, "not_competitor_audit", "The target audit must come from a registered competitor.")
+        return compare_competitors(left, load_report(request, left), right, load_report(request, right),
+                                   intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
+                                                              severity_penalties=settings.intelligence_penalties))
+
+    @app.get("/api/competitors/compare")
+    def compare_competitor_runs(request: Request, base: str, target: str):
+        return competitor_result(request, base, target)
+
+    @app.get("/api/competitors/compare.csv")
+    def export_competitor_csv(request: Request, base: str, target: str):
+        result = competitor_result(request, base, target)
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["category", "base_score", "competitor_score", "delta_if_comparable", "base_coverage", "competitor_coverage"])
+        for name, item in result["categories"].items():
+            writer.writerow([name, item["base"], item["competitor"], item["delta"],
+                             item["base_coverage"], item["competitor_coverage"]])
+        return Response(output.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="competitor-comparison.csv"'})
+
+    @app.get("/api/competitors/compare.pdf")
+    def export_competitor_pdf(request: Request, base: str, target: str):
+        pdf = competitor_pdf(competitor_result(request, base, target))
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": 'attachment; filename="competitor-comparison.pdf"'})
+
+    # --- historical analytics ---------------------------------------------------------------
+
+    def timeline_result(request: Request, host: str, start: date | None, end: date | None) -> dict:
+        owner_id = require_user(request)
+        if start and end and start > end:
+            raise ApiError(422, "invalid_date_range", "The start date must not follow the end date.")
+        return analytics.timeline(db(request), owner_id, host, start.isoformat() if start else None,
+                                  end.isoformat() if end else None,
+                                  intelligence.ScoringConfig(category_weights=settings.intelligence_weights,
+                                                             severity_penalties=settings.intelligence_penalties))
+
+    @app.get("/api/analytics/timeline")
+    def history_timeline(request: Request, host: str = Query(min_length=1, max_length=253),
+                         start: date | None = None, end: date | None = None):
+        return timeline_result(request, host, start, end)
+
+    @app.get("/api/analytics/timeline.csv")
+    def history_timeline_csv(request: Request, host: str = Query(min_length=1, max_length=253),
+                             start: date | None = None, end: date | None = None):
+        result = timeline_result(request, host, start, end)
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["audit_id", "date", "readiness", "engine_version", "scoring_model", "pages_checked",
+                         "comparable_to_previous", "new", "resolved", "recurring", "inconclusive", "readiness_delta"])
+        for point in result["points"]:
+            change = point["change"] or {}
+            writer.writerow([point["audit_id"], point["at"], point["readiness"], point["engine_version"],
+                             point["scoring_model"], point["pages_checked"], point["comparable_to_previous"],
+                             change.get("new"), change.get("resolved"), change.get("recurring"),
+                             change.get("inconclusive"), change.get("readiness_delta")])
+        return Response(output.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="audit-timeline.csv"'})
+
+    @app.get("/api/analytics/timeline.pdf")
+    def history_timeline_pdf(request: Request, host: str = Query(min_length=1, max_length=253),
+                             start: date | None = None, end: date | None = None):
+        pdf = history_pdf(timeline_result(request, host, start, end))
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": 'attachment; filename="audit-timeline.pdf"'})
+
+    # --- local monitoring --------------------------------------------------------------------
+
+    @app.get("/api/watchlist")
+    def list_watchlist(request: Request):
+        return {"items": db(request).list_watches(require_user(request))}
+
+    @app.post("/api/watchlist", status_code=201)
+    def add_watch(body: WatchBody, request: Request):
+        owner_id = require_user(request, write=True)
+        try:
+            target = validate_audit_url(body.url, settings.allowed_ports, settings.local_fixture_port)
+            return db(request).add_watch(uuid.uuid4().hex, owner_id, target.url, target.host, body.frequency,
+                                         next_due(body.frequency))
+        except UnsafeURLError as exc:
+            raise ApiError(422, exc.code, exc.message) from exc
+        except sqlite3.IntegrityError as exc:
+            raise ApiError(409, "watch_exists", "This host is already on your watchlist.") from exc
+
+    def watch_or_404(request: Request, watch_id: str, *, write: bool = False) -> dict:
+        owner_id = require_user(request, write=write)
+        item = db(request).get_watch(owner_id, watch_id) if _AUDIT_ID.match(watch_id) else None
+        if not item:
+            raise ApiError(404, "watch_not_found", "No watched site exists with this id.")
+        return item
+
+    @app.patch("/api/watchlist/{watch_id}")
+    def configure_watch(watch_id: str, body: WatchUpdate, request: Request):
+        watch = watch_or_404(request, watch_id, write=True)
+        return db(request).update_watch(watch["owner_id"], watch_id, frequency=body.frequency,
+                                        enabled=body.enabled, next_due_at=next_due(body.frequency))
+
+    @app.delete("/api/watchlist/{watch_id}")
+    def remove_watch(watch_id: str, request: Request):
+        watch = watch_or_404(request, watch_id, write=True)
+        db(request).delete_watch(watch["owner_id"], watch_id)
+        return {"status": "removed"}
+
+    @app.post("/api/watchlist/{watch_id}/run", status_code=202, response_model=Audit)
+    def run_watch_now(watch_id: str, request: Request):
+        watch = watch_or_404(request, watch_id, write=True)
+        try:
+            audit_id = request.app.state.monitor.run_watch(watch, manual=True)
+        except UnsafeURLError as exc:
+            raise ApiError(422, exc.code, exc.message) from exc
+        except AdmissionError as exc:
+            raise ApiError(exc.status, exc.code, exc.message) from exc
+        return db(request).get_audit(audit_id)
+
+    @app.post("/api/watchlist/{watch_id}/cancel")
+    def cancel_watch_run(watch_id: str, request: Request):
+        watch = watch_or_404(request, watch_id, write=True)
+        aid = watch["last_audit_id"]
+        if not aid or not request.app.state.jobs.cancel(aid):
+            raise ApiError(409, "not_cancellable", "No active monitoring audit can be cancelled.")
+        return {"status": "cancelling", "audit_id": aid}
+
+    @app.get("/api/notifications")
+    def notifications(request: Request):
+        return {"items": db(request).list_notifications(require_user(request))}
+
+    @app.post("/api/notifications/{notification_id}/read")
+    def mark_notification_read(notification_id: str, request: Request):
+        owner_id = require_user(request, write=True)
+        if not _AUDIT_ID.match(notification_id) or not db(request).read_notification(owner_id, notification_id):
+            raise ApiError(404, "notification_not_found", "No notification exists with this id.")
+        return {"status": "read"}
 
     # --- built frontend (optional, for single-process deployment) ----------------------------
 

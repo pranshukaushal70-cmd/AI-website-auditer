@@ -9,8 +9,14 @@ const NewAudit = lazy(() => import("./pages/NewAudit").then((m) => ({ default: m
 const AuditDetail = lazy(() => import("./pages/AuditDetail").then((m) => ({ default: m.AuditDetail })));
 const History = lazy(() => import("./pages/History").then((m) => ({ default: m.History })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
+const Competitors = lazy(() => import("./pages/Competitors").then((m) => ({ default: m.Competitors })));
+const Analytics = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.Analytics })));
+const Monitoring = lazy(() => import("./pages/Monitoring").then((m) => ({ default: m.Monitoring })));
+const Notifications = lazy(() => import("./pages/Notifications").then((m) => ({ default: m.Notifications })));
 
 const LINKS = [["/dashboard", "Overview"], ["/audits/new", "New audit"], ["/history", "History"]] as const;
+const WORKSPACE_LINKS = [...LINKS, ["/competitors", "Competitors"], ["/analytics", "Analytics"],
+  ["/monitoring", "Monitoring"], ["/notifications", "Notifications"]] as const;
 
 function ThemeToggle() {
   const [theme, setTheme] = useState<"dark" | "light">(() => {
@@ -51,7 +57,7 @@ export function App() {
       <div className={workspace ? "workspace-shell" : "landing-shell"}>
         {workspace && <aside className="workspace-sidebar" aria-label="Workspace navigation">
           <div className="sidebar-label">WORKSPACE</div>
-          <nav aria-label="Workspace">{LINKS.map(([to, label]) => <NavLink key={to} to={to} end={to === "/dashboard"}>{label}</NavLink>)}<NavLink to="/profile">Profile</NavLink></nav>
+          <nav aria-label="Workspace">{WORKSPACE_LINKS.map(([to, label]) => <NavLink key={to} to={to} end={to === "/dashboard"}>{label}</NavLink>)}<NavLink to="/profile">Profile</NavLink></nav>
           <div className="sidebar-bottom"><span className="status-dot" /> Local intelligence workspace</div>
         </aside>}
       <main id="main" tabIndex={-1}>
@@ -67,6 +73,10 @@ export function App() {
           <Route path="/audits/:id" element={secured(<AuditDetail />)} />
           <Route path="/history" element={secured(<History />)} />
           <Route path="/compare" element={secured(<Compare />)} />
+          <Route path="/competitors" element={secured(<Competitors />)} />
+          <Route path="/analytics" element={secured(<Analytics />)} />
+          <Route path="/monitoring" element={secured(<Monitoring />)} />
+          <Route path="/notifications" element={secured(<Notifications />)} />
           <Route path="*" element={<div className="empty panel"><h1>Page not found</h1><Link to="/">Go home</Link></div>} />
         </Routes>
         </Suspense>
