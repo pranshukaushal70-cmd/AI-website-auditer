@@ -11,7 +11,7 @@ Status as of 2026-12-29. This is evidence from isolated tests, not permission to
 | Scheduler restart | One watch run and one notification after restart | Verified in isolated database |
 | Container worker egress | Unprivileged worker denied six local/private/metadata targets and connected to example.com:443; firewall counters checked | Verified for tested destinations |
 | Public HTTP crawl through stack | One-page example.com audit through localhost Caddy/API/worker: robots checked, 12 findings, eight deterministic recommendations, cross-tenant 404 | Verified |
-| API/frontend service restart | A direct API restart broke the published frontend path despite healthy containers; recreating only the dedicated API/frontend pair restored HTTP 200 | **Open: automatic recovery** |
+| API/frontend service restart | Separate networks and a mode-0660 Unix socket relay replaced namespace sharing; API restart recovered API route to 200 without recreation, and static frontend stayed at 200. Frontend health changed unhealthy/healthy when API stopped/started | Verified for controlled restart; automatic crash restart still open |
 | Browser subresource isolation | Rendering disabled by platform subprocess; no separate browser request policy or malicious-page integration | **Open: keep rendering disabled** |
 | DNS rebinding and redirect defense | URL/DNS/redirect unit and engine tests plus worker IP firewall | Defense tested; adversarial end-to-end DNS fixture still open |
 | TLS, secrets and external ingress | Localhost profile only; no public TLS deployment | **Open** |
@@ -20,4 +20,4 @@ Status as of 2026-12-29. This is evidence from isolated tests, not permission to
 | Dependency advisories | Frontend Docker build printed npm advisory counts; a follow-up npm audit request failed at the registry endpoint | **Open: review when advisory feed is reachable** |
 | Production security assessment | No independent penetration test or review of final deployment perimeter | **Open** |
 
-Public exposure and a production-ready claim remain blocked by browser isolation, API/frontend restart recovery, deployment TLS/secrets/ingress and operational recovery gaps. The localhost development service at port 8001 and the isolated stack at port 18001 are different environments.
+Public exposure and a production-ready claim remain blocked by browser isolation, deployment TLS/secrets/ingress and operational recovery gaps. The localhost development service at port 8001 and the isolated stack at port 18001 are different environments.

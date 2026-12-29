@@ -31,3 +31,12 @@ COPY docker/worker-entrypoint.sh /usr/local/bin/worker-entrypoint.sh
 RUN chmod 0555 /usr/local/bin/worker-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/worker-entrypoint.sh"]
 CMD ["python", "-m", "brand_platform.durable_jobs", "worker"]
+
+FROM runtime AS api
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends socat && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /run/brand && chown brand:brand /run/brand
+COPY docker/api-supervisor.py /usr/local/bin/api-supervisor.py
+USER brand
+CMD ["python", "/usr/local/bin/api-supervisor.py"]
