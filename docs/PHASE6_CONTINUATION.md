@@ -54,3 +54,9 @@ Checkpoint A was committed as `5706dcd0b526c82539d9d92710cf22878e858293`, pushed
 ## Phase 6.5 Checkpoint B — isolated PostgreSQL restore
 
 The representative migration database was backed up with PostgreSQL 17 `pg_dump --format=custom` and copied as a new 34,672-byte file into ignored D: test storage. `pg_restore --exit-on-error --single-transaction` restored it into a new empty test database, leaving the source intact. Every platform table's count and ordered digest matched; both databases reported schema 11. Restored authentication, audit/report reads, conversation ownership, monitoring history and the queued job passed. Exact commands are in `BACKUP_RECOVERY.md`. Offsite backup, retention and point-in-time recovery remain untested.
+
+Checkpoint B was committed as `3af7cbac131b380f3dfc0a5789187f8e9866aca4`, pushed to `origin/main`, and verified with the matching remote SHA. The dump and database URLs remain ignored under `backend/var/phase65/`.
+
+## Phase 6.5 Checkpoint C — real workers and recovery
+
+Two separate workers processed bounded public example.com and IANA audits against the dedicated PostgreSQL server. Their running intervals overlapped; both completed with one claim and a stored report. A dedicated worker on a slow local fixture was force-killed together with its child. After its real lease expired, recovery requeued it; the replacement worker completed on attempt two with one report version. A new scheduler instance did not duplicate the watch run and generated one notification. The repeatable Windows drill is tracked at `backend/integration/verify_worker_recovery.py`. It requires a dedicated test PostgreSQL URL and does not prove exactly-once crawling. The crawler/container egress release gate is still open.
