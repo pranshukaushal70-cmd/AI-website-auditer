@@ -13,7 +13,7 @@ Status as of 2026-12-29. This is evidence from isolated tests, not permission to
 | Public HTTP crawl through stack | One-page example.com audit through localhost Caddy/API/worker: robots checked, 12 findings, eight deterministic recommendations, cross-tenant 404 | Verified |
 | API/frontend service restart | Separate networks and a mode-0660 Unix socket relay replaced namespace sharing; API restart recovered API route to 200 without recreation, and static frontend stayed at 200. Frontend health changed unhealthy/healthy when API stopped/started | Verified for controlled restart; automatic crash restart still open |
 | Browser subresource isolation | Rendering disabled by platform subprocess; no separate browser request policy or malicious-page integration | **Open: keep rendering disabled** |
-| DNS rebinding and redirect defense | URL/DNS/redirect unit and engine tests plus worker IP firewall | Defense tested; adversarial end-to-end DNS fixture still open |
+| DNS rebinding and redirect defense | Injected public-to-loopback DNS switch against a controlled local HTTP server blocked all three fetchers; live worker firewall blocked an internal HTTP fixture | Tested layers; adversarial DNS-server and browser-path tests still open |
 | TLS, secrets and external ingress | Localhost profile only; no public TLS deployment | **Open** |
 | Offsite backup, retention and point-in-time recovery | Only isolated dump/restore drill | **Open** |
 | Live Gemini | No configured key; deterministic fallback and controlled provider tests | **Open** |
