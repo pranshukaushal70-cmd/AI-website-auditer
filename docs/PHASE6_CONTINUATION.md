@@ -24,3 +24,5 @@ Not verified: live PostgreSQL startup, data transfer or restore; Docker builds/s
 ## Durable queue continuation
 
 The next local changes add migrations 10–11, a database-backed claimed queue, a standalone worker and scheduler, owner-scoped monitoring execution history, per-user queue caps, retries, cancellation and stale-lease handling. The full backend suite passed 352 tests with one skip, and the existing local SQLite database was backed up and upgraded from schema 9 to 11 with preserved counts and integrity checks. This is an independently tested SQLite implementation, but Checkpoint B remains open until forced worker-process interruption and PostgreSQL multi-worker recovery are verified. The API is responding on port 8001. The next Git commit and remote verification should record these changes; do not mark the entire Phase 6 complete.
+
+The durable queue implementation was committed as `d47feccf4b672bdf29c424fd9a3f44e95ac5e292` and pushed to `origin/main`. A subsequent `git ls-remote origin refs/heads/main` returned that exact SHA. Checkpoint B remains open on the two integration gates above.
