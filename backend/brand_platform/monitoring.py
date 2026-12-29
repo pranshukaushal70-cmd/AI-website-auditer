@@ -66,13 +66,19 @@ class MonitoringScheduler:
             if not self.db.claim_watch_manual(watch["owner_id"], watch["id"], lease):
                 raise AdmissionError("already_running", "A monitoring audit is already active for this site.", 409)
         try:
-            audit_id = self.jobs.submit(target.url, target.host, self.settings.default_max_pages, False,
-                                        watch["owner_id"])
+            if hasattr(self.jobs, "submit_watch"):
+                audit_id = self.jobs.submit_watch(target.url, target.host, self.settings.default_max_pages,
+                                                  watch["owner_id"], watch["id"],
+                                                  next_due(watch["frequency"]), manual)
+            else:
+                audit_id = self.jobs.submit(target.url, target.host, self.settings.default_max_pages, False,
+                                            watch["owner_id"])
         except Exception:
             if manual:
                 self.db.record_watch_failure(watch["id"], "submission_failed", 0, utc_now())
             raise
-        self.db.record_watch_start(watch["id"], audit_id, next_due(watch["frequency"]))
+        if not hasattr(self.jobs, "submit_watch"):
+            self.db.record_watch_start(watch["id"], audit_id, next_due(watch["frequency"]), manual=manual)
         return audit_id
 
     def tick(self) -> None:

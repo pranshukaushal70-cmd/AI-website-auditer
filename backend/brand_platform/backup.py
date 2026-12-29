@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 def verify(path: Path) -> None:
+    path = path.resolve(strict=True)
     with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as conn:
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("SQLite integrity check failed")

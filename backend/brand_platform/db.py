@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -143,6 +143,26 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
             attempts INTEGER NOT NULL, updated_at TEXT NOT NULL)""",
         "CREATE INDEX idx_rate_limits_window ON rate_limits(window_start)",
     ]),
+    (10, "durable audit jobs and service heartbeats", [
+        """CREATE TABLE audit_jobs (audit_id TEXT PRIMARY KEY REFERENCES audits(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK(state IN ('queued','running','completed','partial','failed','timed_out','cancelled')),
+            attempts INTEGER NOT NULL DEFAULT 0, run_after INTEGER NOT NULL, lease_until INTEGER,
+            worker_id TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0, error TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""",
+        "CREATE INDEX idx_audit_jobs_claim ON audit_jobs(state, run_after, created_at)",
+        "CREATE INDEX idx_audit_jobs_lease ON audit_jobs(state, lease_until)",
+        """CREATE TABLE service_heartbeats (service TEXT NOT NULL, instance_id TEXT NOT NULL,
+            seen_at INTEGER NOT NULL, PRIMARY KEY(service, instance_id))""",
+        "CREATE INDEX idx_service_heartbeats_seen ON service_heartbeats(service, seen_at)",
+    ]),
+    (11, "monitoring execution history", [
+        """CREATE TABLE monitoring_runs (audit_id TEXT PRIMARY KEY,
+            watch_id TEXT REFERENCES watchlist(id) ON DELETE SET NULL,
+            owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            host TEXT NOT NULL, manual INTEGER NOT NULL, status TEXT NOT NULL,
+            started_at TEXT NOT NULL, finished_at TEXT)""",
+        "CREATE INDEX idx_monitoring_runs_owner_started ON monitoring_runs(owner_id, started_at DESC)",
+    ]),
 ]
 
 ACTIVE_STATUSES = ("queued", "running")
@@ -184,7 +204,7 @@ class Database:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        with self._write_lock, self.connect() as conn:
+        with (nullcontext() if self.postgres else self._write_lock), self.connect() as conn:
             try:
                 if not self.postgres:
                     conn.execute("BEGIN IMMEDIATE")
@@ -277,6 +297,146 @@ class Database:
                 (audit_id, url, host, max_pages, utc_now(), engine_version, int(bool(external_corroboration)), owner_id, competitor_id),
             )
 
+    def enqueue_audit(self, audit_id: str, url: str, host: str, max_pages: int, engine_version: str,
+                      external_corroboration: bool, owner_id: str | None, competitor_id: str | None,
+                      queue_limit: int, user_limit: int, *, watch_id: str | None = None,
+                      next_due_at: str | None = None, manual: bool = False) -> str | None:
+        """Atomically enforce admission and persist audit plus job; return a rejection code or None."""
+        with self.transaction() as conn:
+            if self.postgres:
+                conn.execute("SELECT pg_advisory_xact_lock(67012807)")
+            if conn.execute(f"SELECT COUNT(*) FROM audits WHERE status IN {ACTIVE_STATUSES}").fetchone()[0] >= queue_limit:
+                return "queue_full"
+            if owner_id and conn.execute(f"SELECT COUNT(*) FROM audits WHERE owner_id = ? AND status IN {ACTIVE_STATUSES}",
+                                         (owner_id,)).fetchone()[0] >= user_limit:
+                return "user_queue_full"
+            if conn.execute(f"SELECT id FROM audits WHERE host = ? AND status IN {ACTIVE_STATUSES} LIMIT 1",
+                            (host,)).fetchone():
+                return "host_busy"
+            now = utc_now()
+            conn.execute("INSERT INTO audits (id, url, host, status, max_pages, created_at, engine_version, "
+                         "external_corroboration, owner_id, competitor_id) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+                         (audit_id, url, host, max_pages, now, engine_version, int(external_corroboration), owner_id,
+                          competitor_id))
+            conn.execute("INSERT INTO audit_jobs (audit_id, state, run_after, created_at, updated_at) "
+                         "VALUES (?, 'queued', ?, ?, ?)", (audit_id, int(time.time()), now, now))
+            if watch_id:
+                if not owner_id or not next_due_at:
+                    raise ValueError("Monitoring job requires owner and next due time")
+                updated = conn.execute("UPDATE watchlist SET last_audit_id = ?, next_due_at = ?, retry_count = 0, "
+                                       "last_error = NULL, updated_at = ? WHERE id = ? AND owner_id = ?",
+                                       (audit_id, next_due_at, now, watch_id, owner_id)).rowcount
+                if not updated:
+                    raise ValueError("Monitoring watch was removed before job submission")
+                conn.execute("INSERT INTO monitoring_runs (audit_id, watch_id, owner_id, host, manual, status, started_at) "
+                             "VALUES (?, ?, ?, ?, ?, 'queued', ?)",
+                             (audit_id, watch_id, owner_id, host, int(manual), now))
+        return None
+
+    def claim_job(self, worker_id: str, lease_seconds: int = 30) -> dict | None:
+        now, stamp = int(time.time()), utc_now()
+        with self.transaction() as conn:
+            if self.postgres:
+                row = conn.execute("SELECT audit_id FROM audit_jobs WHERE state = 'queued' AND run_after <= ? "
+                                   "ORDER BY run_after, created_at LIMIT 1 FOR UPDATE SKIP LOCKED", (now,)).fetchone()
+            else:
+                row = conn.execute("SELECT audit_id FROM audit_jobs WHERE state = 'queued' AND run_after <= ? "
+                                   "ORDER BY run_after, created_at LIMIT 1", (now,)).fetchone()
+            if not row:
+                return None
+            audit_id = row[0]
+            conn.execute("UPDATE audit_jobs SET state = 'running', attempts = attempts + 1, worker_id = ?, "
+                         "lease_until = ?, updated_at = ? WHERE audit_id = ?",
+                         (worker_id, now + lease_seconds, stamp, audit_id))
+            return dict(conn.execute("SELECT a.* FROM audits a WHERE a.id = ?", (audit_id,)).fetchone())
+
+    def heartbeat_job(self, audit_id: str, worker_id: str, lease_seconds: int = 30) -> bool:
+        with self.transaction() as conn:
+            return bool(conn.execute("UPDATE audit_jobs SET lease_until = ?, updated_at = ? "
+                                     "WHERE audit_id = ? AND worker_id = ? AND state = 'running'",
+                                     (int(time.time()) + lease_seconds, utc_now(), audit_id, worker_id)).rowcount)
+
+    def job_cancel_requested(self, audit_id: str) -> bool:
+        with self.connect() as conn:
+            row = conn.execute("SELECT cancel_requested FROM audit_jobs WHERE audit_id = ?", (audit_id,)).fetchone()
+            return bool(row and row[0])
+
+    def cancel_job(self, audit_id: str) -> bool:
+        with self.transaction() as conn:
+            lock = " FOR UPDATE" if self.postgres else ""
+            row = conn.execute(f"SELECT state FROM audit_jobs WHERE audit_id = ?{lock}", (audit_id,)).fetchone()
+            if not row or row[0] not in ("queued", "running"):
+                return False
+            if row[0] == "queued":
+                conn.execute("UPDATE audit_jobs SET state = 'cancelled', cancel_requested = 1, updated_at = ? "
+                             "WHERE audit_id = ?", (utc_now(), audit_id))
+                conn.execute("UPDATE audits SET status = 'cancelled', finished_at = ? WHERE id = ?",
+                             (utc_now(), audit_id))
+            else:
+                conn.execute("UPDATE audit_jobs SET cancel_requested = 1, updated_at = ? WHERE audit_id = ?",
+                             (utc_now(), audit_id))
+            return True
+
+    def complete_job(self, audit_id: str, worker_id: str, max_attempts: int = 3) -> str:
+        """Complete or retry a claimed job. A lost lease cannot publish a job outcome."""
+        with self.transaction() as conn:
+            lock = " FOR UPDATE OF j" if self.postgres else ""
+            row = conn.execute("SELECT j.attempts, j.cancel_requested, a.status, a.error "
+                               "FROM audit_jobs j JOIN audits a ON a.id = j.audit_id "
+                               f"WHERE j.audit_id = ? AND j.worker_id = ? AND j.state = 'running'{lock}",
+                               (audit_id, worker_id)).fetchone()
+            if not row:
+                return "lease_lost"
+            attempts, cancelled, status, error = row[0], row[1], row[2], row[3]
+            if cancelled:
+                status = "cancelled"
+                conn.execute("UPDATE audits SET status = 'cancelled', finished_at = ? WHERE id = ?",
+                             (utc_now(), audit_id))
+            elif status in ("failed", "timed_out") and attempts < max_attempts:
+                backoff = min(300, 30 * (2 ** (attempts - 1)))
+                conn.execute("UPDATE audit_jobs SET state = 'queued', worker_id = NULL, lease_until = NULL, "
+                             "run_after = ?, error = ?, updated_at = ? WHERE audit_id = ?",
+                             (int(time.time()) + backoff, (error or status)[:300], utc_now(), audit_id))
+                conn.execute("UPDATE audits SET status = 'queued', finished_at = NULL WHERE id = ?", (audit_id,))
+                return "queued"
+            conn.execute("UPDATE audit_jobs SET state = ?, lease_until = NULL, error = ?, updated_at = ? "
+                         "WHERE audit_id = ?", (status, (error or "")[:300], utc_now(), audit_id))
+            return status
+
+    def recover_stale_jobs(self, max_attempts: int = 3) -> int:
+        """Requeue expired leases; a new worker may retry after a conservative delay."""
+        now = int(time.time())
+        with self.transaction() as conn:
+            lock = " FOR UPDATE SKIP LOCKED" if self.postgres else ""
+            rows = conn.execute("SELECT audit_id, attempts, cancel_requested FROM audit_jobs "
+                                f"WHERE state = 'running' AND lease_until < ?{lock}", (now,)).fetchall()
+            for row in rows:
+                audit_id, attempts, cancelled = row[0], row[1], row[2]
+                state = "cancelled" if cancelled else ("failed" if attempts >= max_attempts else "queued")
+                reason = "Cancelled by user" if cancelled else "Worker heartbeat expired"
+                conn.execute("UPDATE audit_jobs SET state = ?, worker_id = NULL, lease_until = NULL, "
+                             "run_after = ?, error = ?, updated_at = ? WHERE audit_id = ?",
+                             (state, now + 30 * max(1, attempts), reason, utc_now(), audit_id))
+                conn.execute("UPDATE audits SET status = ?, finished_at = ?, error = ? WHERE id = ?",
+                             (state, utc_now() if state != "queued" else None, reason, audit_id))
+            return len(rows)
+
+    def touch_service(self, service: str, instance_id: str) -> None:
+        with self.transaction() as conn:
+            conn.execute("INSERT INTO service_heartbeats (service, instance_id, seen_at) VALUES (?, ?, ?) "
+                         "ON CONFLICT(service, instance_id) DO UPDATE SET seen_at = excluded.seen_at",
+                         (service, instance_id, int(time.time())))
+
+    def service_alive(self, service: str, within_seconds: int = 30) -> bool:
+        with self.connect() as conn:
+            return bool(conn.execute("SELECT 1 FROM service_heartbeats WHERE service = ? AND seen_at >= ? LIMIT 1",
+                                     (service, int(time.time()) - within_seconds)).fetchone())
+
+    def job_counts(self) -> dict[str, int]:
+        with self.connect() as conn:
+            return {row["state"]: row["count"] for row in conn.execute(
+                "SELECT state, COUNT(*) AS count FROM audit_jobs GROUP BY state")}
+
     def update_audit(self, audit_id: str, **fields: Any) -> None:
         if not fields:
             return
@@ -335,7 +495,8 @@ class Database:
         with self.transaction() as conn:
             cur = conn.execute(
                 f"UPDATE audits SET status = 'interrupted', finished_at = ?, error = 'Server stopped before the audit finished.' "
-                f"WHERE status IN {ACTIVE_STATUSES}", (utc_now(),))
+                f"WHERE status IN {ACTIVE_STATUSES} AND NOT EXISTS "
+                "(SELECT 1 FROM audit_jobs j WHERE j.audit_id = audits.id AND j.state IN ('queued','running'))", (utc_now(),))
             return cur.rowcount
 
     # --- results ----------------------------------------------------------------------------
@@ -474,8 +635,13 @@ class Database:
                                      "AND status IN ('queued', 'running')))",
                                      (lease_until, utc_now(), watch_id, owner_id)).rowcount)
 
-    def record_watch_start(self, watch_id: str, audit_id: str, next_due_at: str) -> None:
+    def record_watch_start(self, watch_id: str, audit_id: str, next_due_at: str, manual: bool = False) -> None:
         with self.transaction() as conn:
+            watch = conn.execute("SELECT owner_id, host FROM watchlist WHERE id = ?", (watch_id,)).fetchone()
+            if watch:
+                conn.execute("INSERT INTO monitoring_runs (audit_id, watch_id, owner_id, host, manual, status, started_at) "
+                             "VALUES (?, ?, ?, ?, ?, 'queued', ?)",
+                             (audit_id, watch_id, watch["owner_id"], watch["host"], int(manual), utc_now()))
             conn.execute("UPDATE watchlist SET last_audit_id = ?, next_due_at = ?, retry_count = 0, "
                          "last_error = NULL, updated_at = ? WHERE id = ?", (audit_id, next_due_at, utc_now(), watch_id))
 
@@ -491,13 +657,25 @@ class Database:
 
     def notify_watch_result(self, watch_id: str, owner_id: str, audit_id: str, kind: str, message: str) -> None:
         with self.transaction() as conn:
+            lock = " FOR UPDATE" if self.postgres else ""
             row = conn.execute("SELECT 1 FROM watchlist WHERE id = ? AND owner_id = ? AND last_audit_id = ? "
-                               "AND (notified_audit_id IS NULL OR notified_audit_id != ?)",
+                               f"AND (notified_audit_id IS NULL OR notified_audit_id != ?){lock}",
                                (watch_id, owner_id, audit_id, audit_id)).fetchone()
             if row:
                 conn.execute("INSERT INTO notifications VALUES (?, ?, ?, ?, ?, ?, NULL)",
                              (uuid.uuid4().hex, owner_id, kind, message[:1000], audit_id, utc_now()))
                 conn.execute("UPDATE watchlist SET notified_audit_id = ? WHERE id = ?", (audit_id, watch_id))
+                conn.execute("UPDATE monitoring_runs SET status = COALESCE((SELECT status FROM audits WHERE id = ?), 'unknown'), "
+                             "finished_at = ? WHERE audit_id = ? AND owner_id = ?", (audit_id, utc_now(), audit_id, owner_id))
+
+    def list_monitoring_runs(self, owner_id: str, limit: int = 50) -> list[dict]:
+        with self.connect() as conn:
+            return [dict(row) for row in conn.execute("SELECT m.audit_id, m.watch_id, m.host, m.manual, "
+                                                      "COALESCE(a.status, m.status) AS status, m.started_at, "
+                                                      "m.finished_at FROM monitoring_runs m "
+                                                      "LEFT JOIN audits a ON a.id = m.audit_id "
+                                                      "WHERE m.owner_id = ? ORDER BY m.started_at DESC LIMIT ?",
+                                                      (owner_id, limit))]
 
     def list_notifications(self, owner_id: str, limit: int = 50) -> list[dict]:
         with self.connect() as conn:

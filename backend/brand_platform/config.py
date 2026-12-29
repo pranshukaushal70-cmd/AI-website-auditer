@@ -96,6 +96,8 @@ def parse_retention_days(raw: str | None, source: str = "BRAND_PLATFORM_RETENTIO
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("BRAND_PLATFORM_DATA_DIR", REPO_ROOT / "backend" / "var")))
     database_url: str | None = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_DATABASE_URL"), repr=False)
+    job_mode: str = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_JOB_MODE", "local"))
+    max_user_jobs: int = field(default_factory=lambda: _int("BRAND_PLATFORM_MAX_USER_JOBS", 2, 1, 8))
     # Test-fixture compatibility only. Production always uses the default; no environment switch exists.
     auth_required: bool = True
     # Job runner bounds.
@@ -132,6 +134,10 @@ class Settings:
     def __post_init__(self):
         if self.database_url and not self.database_url.startswith(("postgresql://", "postgres://")):
             raise ValueError("BRAND_PLATFORM_DATABASE_URL must be a PostgreSQL URL")
+        if self.job_mode not in ("local", "durable"):
+            raise ValueError("BRAND_PLATFORM_JOB_MODE must be local or durable")
+        if self.database_url and self.job_mode != "durable":
+            raise ValueError("PostgreSQL requires BRAND_PLATFORM_JOB_MODE=durable")
         if self.retention_days is not None and not (
                 isinstance(self.retention_days, int) and not isinstance(self.retention_days, bool)
                 and RETENTION_MIN_DAYS <= self.retention_days <= RETENTION_MAX_DAYS):

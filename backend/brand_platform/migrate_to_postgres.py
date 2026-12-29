@@ -17,12 +17,15 @@ from .db import Database
 TABLES = (
     "users", "sessions", "competitors", "audits", "findings", "reports",
     "retention_runs", "watchlist", "notifications", "conversation_messages", "rate_limits",
+    "audit_jobs", "service_heartbeats", "monitoring_runs",
 )
 
 
 def _ordered_rows(conn, table: str):
     # Table names come only from the constant above. Every table has one primary key.
-    primary_key = {"sessions": "token_hash", "rate_limits": "key_hash"}.get(table, "id")
+    primary_key = {"sessions": "token_hash", "rate_limits": "key_hash", "audit_jobs": "audit_id",
+                   "monitoring_runs": "audit_id",
+                   "service_heartbeats": "service, instance_id"}.get(table, "id")
     return conn.execute(f"SELECT * FROM {table} ORDER BY {primary_key}")
 
 

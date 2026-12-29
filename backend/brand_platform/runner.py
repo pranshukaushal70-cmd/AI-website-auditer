@@ -42,6 +42,10 @@ class AdmissionError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
+class LeaseLost(RuntimeError):
+    pass
+
+
 def engine_version() -> str:
     try:
         return "marketplace-" + json.loads(ENGINE_MANIFEST.read_text(encoding="utf-8")).get("version", "unknown")
@@ -86,16 +90,19 @@ def kill_tree(proc: subprocess.Popen) -> None:
 
 
 class JobManager:
-    def __init__(self, settings: Settings, db: Database):
+    def __init__(self, settings: Settings, db: Database, *, recover_on_start: bool = True,
+                 durable_worker_id: str | None = None):
         self.settings = settings
         self.db = db
+        self.durable_worker_id = durable_worker_id
         self._pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_jobs, thread_name_prefix="audit")
         self._cancel_events: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         settings.work_dir.mkdir(parents=True, exist_ok=True)
-        interrupted = db.mark_interrupted()
-        if interrupted:
-            log.warning("marked %d stale audit(s) as interrupted", interrupted)
+        if recover_on_start:
+            interrupted = db.mark_interrupted()
+            if interrupted:
+                log.warning("marked %d stale audit(s) as interrupted", interrupted)
 
     # --- admission ----------------------------------------------------------------------------
 
@@ -131,11 +138,21 @@ class JobManager:
     def healthy(self) -> bool:
         return not self._pool._shutdown
 
+    def run_claimed(self, audit: dict) -> str:
+        if not self.durable_worker_id:
+            raise RuntimeError("Runner is not a durable worker")
+        audit_id = audit["id"]
+        self._cancel_events[audit_id] = threading.Event()
+        self._run_safely(audit_id, audit["url"], audit["max_pages"], bool(audit["external_corroboration"]))
+        return self.db.complete_job(audit_id, self.durable_worker_id)
+
     # --- execution ----------------------------------------------------------------------------
 
     def _run_safely(self, audit_id: str, url: str, max_pages: int, external_corroboration: bool = False) -> None:
         try:
             self._run(audit_id, url, max_pages, external_corroboration)
+        except LeaseLost:
+            log.warning("audit worker lost lease", extra={"audit_id": audit_id})
         except Exception as exc:  # never leave a job stuck in 'running'
             log.exception("audit crashed", extra={"audit_id": audit_id})
             self.db.update_audit(audit_id, status="failed", finished_at=utc_now(), error=f"Internal runner error: {type(exc).__name__}")
@@ -160,7 +177,7 @@ class JobManager:
 
     def _run(self, audit_id: str, url: str, max_pages: int, external_corroboration: bool = False) -> None:
         cancel = self._cancel_events.get(audit_id) or threading.Event()
-        if cancel.is_set():
+        if cancel.is_set() or (self.durable_worker_id and self.db.job_cancel_requested(audit_id)):
             self.db.update_audit(audit_id, status="cancelled", finished_at=utc_now())
             return
         workdir = self.settings.work_dir / audit_id
@@ -181,7 +198,12 @@ class JobManager:
             with open(stderr_path, "w", encoding="utf-8", errors="replace") as stderr_file:
                 proc = subprocess.Popen(cmd, cwd=str(ENGINE_ENTRYPOINT.parents[3]), env=self._child_env(external_corroboration),
                                         stdout=subprocess.DEVNULL, stderr=stderr_file, **popen_kwargs)
-                outcome = self._watch(audit_id, proc, progress_path, cancel, hard_deadline)
+                try:
+                    outcome = self._watch(audit_id, proc, progress_path, cancel, hard_deadline)
+                except Exception:
+                    kill_tree(proc)
+                    proc.wait(timeout=30)
+                    raise
             stderr_tail = stderr_path.read_text(encoding="utf-8", errors="replace")[-1500:]
             self._finish(audit_id, outcome, proc.returncode, report_path, stderr_tail)
         finally:
@@ -189,6 +211,7 @@ class JobManager:
 
     def _watch(self, audit_id, proc, progress_path: Path, cancel: threading.Event, hard_deadline: float) -> str:
         last_progress = None
+        next_heartbeat = time.monotonic()
         while True:
             try:
                 proc.wait(timeout=0.5)
@@ -197,10 +220,14 @@ class JobManager:
             except subprocess.TimeoutExpired:
                 pass
             last_progress = self._sync_progress(audit_id, progress_path, last_progress)
-            if cancel.is_set():
+            if cancel.is_set() or (self.durable_worker_id and self.db.job_cancel_requested(audit_id)):
                 kill_tree(proc)
                 proc.wait(timeout=30)
                 return "cancelled"
+            if self.durable_worker_id and time.monotonic() >= next_heartbeat:
+                if not self.db.heartbeat_job(audit_id, self.durable_worker_id):
+                    raise LeaseLost("Audit job lease was lost")
+                next_heartbeat = time.monotonic() + 5
             if time.monotonic() > hard_deadline:
                 kill_tree(proc)
                 proc.wait(timeout=30)

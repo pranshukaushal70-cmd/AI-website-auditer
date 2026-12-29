@@ -18,4 +18,4 @@ Use `pg_dump --format=custom` to a new file in protected storage and `pg_restore
 
 ## Interruption recovery
 
-The local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. Monitoring resumes only after the API restarts; a separate continuous scheduler and durable worker recovery remain Phase 6 work.
+The default local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. In durable mode, queued audits persist and an external worker requeues expired running leases after a delay; the scheduler resumes monitoring from stored due times and notification state. Neither mode runs work while its required processes are stopped. Forced worker termination with a live child process and PostgreSQL restore are still unverified.

@@ -51,7 +51,7 @@ Authentication and owner-scoped audits are the prerequisite for competitor, hist
 ## Phase 6 continuation — 2026-12-29
 
 1. Verify the optional PostgreSQL adapter and SQLite copy utility against an isolated PostgreSQL server. Exercise migration rollback, repeat startup, row counts, report reads, and cross-owner API access; then complete Checkpoint A.
-2. Replace the process-local audit queue with a durable claimed job table and bounded worker service. Test interruption, retry, cancellation, duplicate admission, heartbeat and stale-lease recovery before claiming Checkpoint B.
+2. The durable claimed job table, bounded worker service, and separate scheduler are implemented in SQLite mode. Complete forced process-interruption and PostgreSQL multi-worker tests, verify lease recovery and cancellation under failure, then claim Checkpoint B.
 3. Verify the new persistent abuse limits against PostgreSQL and across processes; validate production configuration, isolate crawler egress and browser subrequests, and keep public exposure disabled until the security tests pass (Checkpoint C).
 4. Add container services, readiness/metrics, PostgreSQL restore drills and CI integration jobs (Checkpoint D). Run live Gemini and public-site checks only with a configured key and allowed network, then complete the final regression and backup (Checkpoint E).
 

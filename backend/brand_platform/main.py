@@ -26,6 +26,7 @@ from .compare import compare_runs
 from .competitor import compare_competitors
 from .config import Settings
 from .db import Database
+from .durable_jobs import DurableJobClient
 from .exposure import ExposureGuard, is_loopback_origin
 from .logging_setup import configure_logging, request_id_var
 from .monitoring import MonitoringScheduler, next_due
@@ -117,16 +118,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.db = Database(settings.db_target)
+        if settings.job_mode == "durable":
+            # Only legacy in-process audits are interrupted; durable jobs retain their claims.
+            app.state.db.mark_interrupted()
         app.state.auth = AuthStore(app.state.db)
-        app.state.jobs = JobManager(settings, app.state.db)
+        app.state.jobs = (DurableJobClient(settings, app.state.db) if settings.job_mode == "durable"
+                          else JobManager(settings, app.state.db))
         # Retention runs only when a policy is configured; it never blocks startup and stops before the job runner.
-        app.state.retention = RetentionScheduler(app.state.db, settings.retention_days) if settings.retention_days else None
+        app.state.retention = (RetentionScheduler(app.state.db, settings.retention_days)
+                               if settings.retention_days and settings.job_mode == "local" else None)
         if app.state.retention:
             app.state.retention.start()
         app.state.monitor = MonitoringScheduler(app.state.db, app.state.jobs, settings)
-        app.state.monitor.start()
+        if settings.job_mode == "local":
+            app.state.monitor.start()
         yield
-        app.state.monitor.stop()
+        if settings.job_mode == "local":
+            app.state.monitor.stop()
         if app.state.retention:
             app.state.retention.stop()
         app.state.jobs.shutdown()
@@ -223,13 +231,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/ready")
     def ready(request: Request):
         schema_version = db(request).schema_version()
-        if not request.app.state.monitor.healthy() or not request.app.state.jobs.healthy():
+        scheduler_healthy = (request.app.state.monitor.healthy() if settings.job_mode == "local"
+                             else db(request).service_alive("scheduler"))
+        if not scheduler_healthy or not request.app.state.jobs.healthy():
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return {"status": "ready", "schema_version": schema_version}
 
     @app.get("/api/health")
     def health(request: Request):
         return {"status": "ok", "version": __version__, "schema_version": db(request).schema_version()}
+
+    @app.get("/api/queue/metrics")
+    def queue_metrics(request: Request):
+        require_user(request)
+        return {"jobs": db(request).job_counts(), "worker_alive":
+                (request.app.state.jobs.healthy() if settings.job_mode == "durable" else True)}
 
     @app.get("/api/config", response_model=PublicConfig)
     def public_config():
@@ -566,6 +582,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/watchlist")
     def list_watchlist(request: Request):
         return {"items": db(request).list_watches(require_user(request))}
+
+    @app.get("/api/watchlist/history")
+    def list_monitoring_history(request: Request):
+        return {"items": db(request).list_monitoring_runs(require_user(request))}
 
     @app.post("/api/watchlist", status_code=201)
     def add_watch(body: WatchBody, request: Request):

@@ -25,6 +25,8 @@ def test_database_url_validation(tmp_path):
     assert Settings(data_dir=tmp_path).db_target == tmp_path / "platform.sqlite3"
     with pytest.raises(ValueError, match="PostgreSQL URL"):
         Settings(database_url="sqlite:///wrong")
+    with pytest.raises(ValueError, match="requires BRAND_PLATFORM_JOB_MODE=durable"):
+        Settings(database_url="postgresql://localhost/test", job_mode="local")
 
 
 def test_copy_rejects_non_postgres_destination_without_opening_source(tmp_path):
