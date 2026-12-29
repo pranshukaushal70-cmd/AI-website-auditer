@@ -389,7 +389,7 @@ def fetch_page(url, user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleW
                     raise CrossHostRedirectRefused(f"redirected to another host (not followed): {newurl}")
                 return super().redirect_request(req, fp, code, msg, headers, newurl)
         tracker=SafeRedirectHandler()
-        opener=urllib.request.build_opener(tracker)
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), tracker)
         with _guarded_dns(), opener.open(req, timeout=10) as response:
             _validate_public_http_url(response.geturl())
             html = response.read(2 * 1024 * 1024 + 1)
@@ -882,7 +882,7 @@ def _fetch_robots_txt(robots_url, user_agent):
             return super().redirect_request(req, fp, code, msg, headers, newurl)
     req=urllib.request.Request(robots_url,headers={"User-Agent":user_agent})
     try:
-        opener=urllib.request.build_opener(SameHostRedirectHandler())
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), SameHostRedirectHandler())
         with _guarded_dns(), opener.open(req,timeout=5) as resp:
             _validate_public_http_url(resp.geturl())
             return resp.getcode(), resp.read(65536).decode("utf-8",errors="replace")

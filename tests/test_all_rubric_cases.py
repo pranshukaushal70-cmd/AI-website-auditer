@@ -500,7 +500,7 @@ class TestHardeningRegression(unittest.TestCase):
         """Hardening 10: External API errors/timeouts degrade gracefully to empty list without error"""
         self.apis_patch.stop()
         try:
-            with patch("urllib.request.urlopen", side_effect=Exception("Connection refused")):
+            with patch.object(check_trust, "_fetch_external_json", side_effect=Exception("Connection refused")):
                 records = check_trust.check_external_apis("AnyBrand")
                 self.assertEqual(records, [])
         finally:

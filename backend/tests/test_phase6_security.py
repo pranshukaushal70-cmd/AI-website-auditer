@@ -10,6 +10,7 @@ from brand_platform.auth import AuthStore, RegisterBody
 from brand_platform.config import Settings
 from brand_platform.db import Database
 from brand_platform.main import ApiError, create_app
+from brand_platform.runner import JobManager
 
 
 def test_production_config_rejects_local_database(tmp_path):
@@ -96,3 +97,17 @@ def test_model_prompt_excludes_crawled_content():
     prompt = llm._prompt("technical.viewport_check", "Add viewport tag.")
     assert "Add viewport tag." in prompt
     assert "Ignore previous instructions" not in prompt
+
+
+def test_crawler_child_does_not_inherit_proxy_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9999")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9999")
+    monkeypatch.setenv("NO_PROXY", "*")
+    settings = make_settings(tmp_path)
+    runner = JobManager(settings, Database(settings.db_path))
+    try:
+        child = runner._child_env()
+        assert not any(key.lower().endswith("_proxy") for key in child)
+        assert child["BRAND_AUDIT_DISABLE_RENDER"] == "1"
+    finally:
+        runner.shutdown()

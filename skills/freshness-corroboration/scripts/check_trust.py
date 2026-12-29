@@ -311,7 +311,7 @@ def _fetch_validated_text(url, user_agent, max_bytes, timeout, error_context):
     try:
         _validate_public_http_url(url)
         req=urllib.request.Request(url,headers={"User-Agent":user_agent})
-        opener=urllib.request.build_opener(SameHostRedirectHandler())
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), SameHostRedirectHandler())
         with _guarded_dns(), opener.open(req,timeout=timeout) as resp:
             _validate_public_http_url(resp.geturl())
             return resp.getcode(), resp.read(max_bytes).decode("utf-8",errors="replace")
@@ -402,7 +402,7 @@ def fetch_page_with_headers(url, user_agent="Mozilla/5.0 (Windows NT 10.0; Win64
                     raise CrossHostRedirectRefused(f"redirected to another host (not followed): {newurl}")
                 return super().redirect_request(req, fp, code, msg, headers, newurl)
         tracker=SafeRedirectHandler()
-        opener=urllib.request.build_opener(tracker)
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), tracker)
         with _guarded_dns(), opener.open(req, timeout=10) as response:
             _validate_public_http_url(response.geturl())
             html_bytes = response.read(2 * 1024 * 1024 + 1)
@@ -432,6 +432,23 @@ def _read_capped_json(response):
     return json.loads(raw.decode("utf-8"))
 
 
+def _fetch_external_json(url, headers):
+    """Fetch a fixed corroboration API without a proxy or unsafe redirect."""
+    _validate_public_http_url(url)
+
+    class SameHostRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, response_headers, newurl):
+            _validate_public_http_url(newurl)
+            if urllib.parse.urlparse(req.full_url).hostname != urllib.parse.urlparse(newurl).hostname:
+                return None
+            return super().redirect_request(req, fp, code, msg, response_headers, newurl)
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), SameHostRedirectHandler())
+    with _guarded_dns(), opener.open(urllib.request.Request(url, headers=headers), timeout=8) as response:
+        _validate_public_http_url(response.geturl())
+        return _read_capped_json(response)
+
+
 def check_external_apis(brand_name):
     EXTERNAL_QUERY_STATUS.clear()
     EXTERNAL_QUERY_STATUS.update(attempted=0, failed=0)
@@ -444,18 +461,16 @@ def check_external_apis(brand_name):
     # 1. Query Wikipedia Search API
     try:
         wiki_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(brand_name)}&format=json"
-        req = urllib.request.Request(wiki_url, headers=headers)
         EXTERNAL_QUERY_STATUS["attempted"] += 1
-        with urllib.request.urlopen(req, timeout=8) as response:
-            data = _read_capped_json(response)
-            search_list = data.get("query", {}).get("search", [])
-            for s in search_list[:3]:
-                results.append({
-                    "title": s.get("title"),
-                    "snippet": re.sub(r'<[^>]+>', '', s.get("snippet", "")),
-                    "source": "Wikipedia Search API",
-                    "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(s.get('title', ''))}"
-                })
+        data = _fetch_external_json(wiki_url, headers)
+        search_list = data.get("query", {}).get("search", [])
+        for s in search_list[:3]:
+            results.append({
+                "title": s.get("title"),
+                "snippet": re.sub(r'<[^>]+>', '', s.get("snippet", "")),
+                "source": "Wikipedia Search API",
+                "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(s.get('title', ''))}"
+            })
     except Exception as e:
         EXTERNAL_QUERY_STATUS["failed"] += 1
         _record_execution_error("Wikipedia/Wikidata corroboration failed", e)
@@ -463,18 +478,16 @@ def check_external_apis(brand_name):
     # 2. Query Wikidata Search API
     try:
         wikidata_url = f"https://www.wikidata.org/w/api.php?action=wbsearchentities&search={urllib.parse.quote(brand_name)}&language=en&format=json"
-        req2 = urllib.request.Request(wikidata_url, headers=headers)
         EXTERNAL_QUERY_STATUS["attempted"] += 1
-        with urllib.request.urlopen(req2, timeout=8) as response:
-            data = _read_capped_json(response)
-            search_list = data.get("search", [])
-            for s in search_list[:3]:
-                results.append({
-                    "title": s.get("label"),
-                    "snippet": s.get("description", "No description available."),
-                    "source": "Wikidata Search API",
-                    "url": s.get("concepturi") or f"https://www.wikidata.org/wiki/{s.get('id')}"
-                })
+        data = _fetch_external_json(wikidata_url, headers)
+        search_list = data.get("search", [])
+        for s in search_list[:3]:
+            results.append({
+                "title": s.get("label"),
+                "snippet": s.get("description", "No description available."),
+                "source": "Wikidata Search API",
+                "url": s.get("concepturi") or f"https://www.wikidata.org/wiki/{s.get('id')}"
+            })
     except Exception as e:
         EXTERNAL_QUERY_STATUS["failed"] += 1
         _record_execution_error("Wikipedia/Wikidata corroboration failed", e)

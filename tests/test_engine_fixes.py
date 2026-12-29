@@ -15,6 +15,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -827,7 +828,7 @@ class TestExternalCorroborationConsent(unittest.TestCase):
         self.assertEqual(r["corroboration_check"]["status"], "pass")
 
     def test_external_outage_is_unavailable_not_pass(self):
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("network is unreachable")):
+        with patch.object(check_trust, "_fetch_external_json", side_effect=urllib.error.URLError("network is unreachable")):
             r = check_trust.analyze_trust(self.HTML, self.URL, current_year=2026, fetch_sitemap_fn=lambda b: None)
         self.assertEqual(check_trust.EXTERNAL_QUERY_STATUS, {"attempted": 2, "failed": 2})
         self.assertEqual(r["corroboration_check"]["status"], "unavailable")
@@ -837,11 +838,11 @@ class TestExternalCorroborationConsent(unittest.TestCase):
     def test_one_source_down_still_uses_the_other(self):
         wikidata = json.dumps({"search": [{"label": "Acme Analytics", "description": "software company in Austin, Texas",
                                            "concepturi": "https://www.wikidata.org/wiki/Q1"}]}).encode()
-        def fake(req, timeout=None):
-            if "wikipedia" in req.full_url:
+        def fake(url, _headers):
+            if "wikipedia" in url:
                 raise urllib.error.URLError("down")
-            return self._response(wikidata)
-        with patch("urllib.request.urlopen", side_effect=fake):
+            return json.loads(wikidata)
+        with patch.object(check_trust, "_fetch_external_json", side_effect=fake):
             r = check_trust.analyze_trust(self.HTML, self.URL, current_year=2026, fetch_sitemap_fn=lambda b: None)
         self.assertEqual(check_trust.EXTERNAL_QUERY_STATUS, {"attempted": 2, "failed": 1})
         self.assertNotEqual(r["corroboration_check"]["status"], "unavailable")
@@ -852,12 +853,12 @@ class TestExternalCorroborationConsent(unittest.TestCase):
         self.assertEqual(limit, 256 * 1024)
         huge = b'{"query": {"search": []}, "pad": "' + b"x" * limit + b'"}'
         reads = []
-        def fake(req, timeout=None):
+        def fake(_url, _headers):
             cm = self._response(huge)
             original = cm.__enter__.return_value.read.side_effect
             cm.__enter__.return_value.read.side_effect = lambda n=-1: reads.append(n) or original(n)
-            return cm
-        with patch("urllib.request.urlopen", side_effect=fake):
+            return check_trust._read_capped_json(cm.__enter__())
+        with patch.object(check_trust, "_fetch_external_json", side_effect=fake):
             r = check_trust.analyze_trust(self.HTML, self.URL, current_year=2026, fetch_sitemap_fn=lambda b: None)
         self.assertEqual(reads, [limit + 1, limit + 1])  # never reads more than limit + 1 bytes
         self.assertEqual(r["corroboration_check"]["status"], "unavailable")
@@ -871,7 +872,7 @@ class TestExternalCorroborationConsent(unittest.TestCase):
         with patch("urllib.request.urlopen", side_effect=AssertionError("network")):
             skipped = check_trust.analyze_trust(self.HTML, self.URL, current_year=2026, fetch_sitemap_fn=lambda b: None)
         os.environ.pop("BRAND_AUDIT_EXTERNAL_CORROBORATION")
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("down")):
+        with patch.object(check_trust, "_fetch_external_json", side_effect=urllib.error.URLError("down")):
             outage = check_trust.analyze_trust(self.HTML, self.URL, current_year=2026, fetch_sitemap_fn=lambda b: None)
         a, b = compose(CLEAN_TECH, skipped, CLEAN_ENG), compose(CLEAN_TECH, outage, CLEAN_ENG)
         self.assertEqual((a["scope"]["external_sources_checked"], a["scope"]["external_corroboration"]), (0, "skipped_by_user"))
@@ -1588,7 +1589,7 @@ class TestPageRedirectScope(unittest.TestCase):
             fetch = check_trust.fetch_page_with_headers if module is check_trust else check_engagement.fetch_page
             with patch("urllib.request.build_opener", side_effect=capture):
                 fetch(self.base + "/")
-            handler = captured[0]
+            handler = next(h for h in captured if isinstance(h, urllib.request.HTTPRedirectHandler))
             for src, dst, follow in cases:
                 with self.subTest(stage=name, src=src, dst=dst), patch.object(module, "_validate_public_http_url"):
                     req = urllib.request.Request(src)
@@ -1721,6 +1722,35 @@ class TestLegacyLocalFixtureOverride(unittest.TestCase):
             self.assertTrue(socket.getaddrinfo("127.0.0.1", 8123))
             with self.assertRaises(socket.gaierror):
                 socket.getaddrinfo("127.0.0.1", 8124)
+
+
+class TestDirectCrawlerConnections(unittest.TestCase):
+    def test_all_http_fetchers_install_an_empty_proxy_handler(self):
+        url = "https://example.com/"
+        calls = (
+            (check_technical, lambda: check_technical.fetch_url(url)),
+            (check_trust, lambda: check_trust.fetch_page_with_headers(url)),
+            (check_trust, lambda: check_trust._fetch_validated_text(url, "BrandAuditBot", 1024, 2, "test")),
+            (check_trust, lambda: check_trust._fetch_external_json(url, {"User-Agent": "BrandAuditBot"})),
+            (check_engagement, lambda: check_engagement.fetch_page(url)),
+            (check_engagement, lambda: check_engagement._fetch_robots_txt(url, "BrandAuditBot")),
+        )
+        for module, call in calls:
+            handlers = []
+
+            def capture(*provided):
+                handlers.extend(provided)
+                raise RuntimeError("stop before network access")
+
+            with self.subTest(module=module.__name__, call=call.__code__.co_firstlineno), \
+                 patch.object(module, "_validate_public_http_url", return_value=True), \
+                 patch("urllib.request.build_opener", side_effect=capture):
+                try:
+                    call()
+                except RuntimeError as exc:
+                    self.assertEqual(str(exc), "stop before network access")
+            self.assertTrue(any(isinstance(h, urllib.request.ProxyHandler) and h.proxies == {}
+                                for h in handlers), module.__name__)
 
 
 if __name__ == "__main__":

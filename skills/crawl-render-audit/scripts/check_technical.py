@@ -487,7 +487,8 @@ def fetch_url(url, user_agent=AUDIT_USER_AGENT, timeout=DEFAULT_TIMEOUT, max_byt
                     return None
                 return super().redirect_request(req, fp, code, msg, headers, newurl)
         tracker=TrackingRedirectHandler()
-        opener=urllib.request.build_opener(tracker)
+        # Never inherit an OS or environment proxy: its resolver would bypass the connect-time DNS guard.
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), tracker)
         with _guarded_dns(), opener.open(req, timeout=timeout) as response:
             raw_data=response.read(max_bytes+1)
             if len(raw_data)>max_bytes:

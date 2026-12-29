@@ -1,0 +1,22 @@
+# Phase 6.5 production release gates
+
+Status as of 2026-12-29. This is evidence from isolated tests, not permission to deploy publicly.
+
+| Gate | Evidence | Status |
+| --- | --- | --- |
+| Real PostgreSQL schema and operations | PostgreSQL 17, schema 11, API/auth/tenant and concurrent queue integration tests | Verified in isolated instance |
+| SQLite transfer and rollback | 14 table count/digest checks, injected transaction rollback, retry and repeat refusal | Verified in isolated databases |
+| PostgreSQL restore | Custom dump restored to a new database with all 14 table digests and schema matching | Verified in isolated databases |
+| Worker interruption | Separate workers overlapped; killed dedicated worker/child recovered after lease expiry; one report version | Verified for tested failure, at-least-once attempts |
+| Scheduler restart | One watch run and one notification after restart | Verified in isolated database |
+| Container worker egress | Unprivileged worker denied six local/private/metadata targets and connected to example.com:443; firewall counters checked | Verified for tested destinations |
+| Public HTTP crawl through stack | One-page example.com audit through localhost Caddy/API/worker: robots checked, 12 findings, eight deterministic recommendations, cross-tenant 404 | Verified |
+| API/frontend service restart | A direct API restart broke the published frontend path despite healthy containers; recreating only the dedicated API/frontend pair restored HTTP 200 | **Open: automatic recovery** |
+| Browser subresource isolation | Rendering disabled by platform subprocess; no separate browser request policy or malicious-page integration | **Open: keep rendering disabled** |
+| DNS rebinding and redirect defense | URL/DNS/redirect unit and engine tests plus worker IP firewall | Defense tested; adversarial end-to-end DNS fixture still open |
+| TLS, secrets and external ingress | Localhost profile only; no public TLS deployment | **Open** |
+| Offsite backup, retention and point-in-time recovery | Only isolated dump/restore drill | **Open** |
+| Live Gemini | No configured key; deterministic fallback and controlled provider tests | **Open** |
+| Production security assessment | No independent penetration test or review of final deployment perimeter | **Open** |
+
+Public exposure and a production-ready claim remain blocked by browser isolation, API/frontend restart recovery, deployment TLS/secrets/ingress and operational recovery gaps. The localhost development service at port 8001 and the isolated stack at port 18001 are different environments.

@@ -1,0 +1,122 @@
+# Isolated localhost integration profile. It creates only brand-ai-phase65-stack resources.
+# Its frontend shares the API network namespace so the existing loopback guard sees
+# a loopback peer. Only the frontend port is published, on host localhost.
+name: brand-ai-phase65-stack
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: phase65stack
+      POSTGRES_PASSWORD: ${BRAND_AI_PHASE65_DB_PASSWORD:?set a dedicated test password}
+      POSTGRES_DB: phase65stack
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [private]
+    mem_limit: 512m
+    cpus: 1.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phase65stack -d phase65stack"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    environment: &platform_env
+      BRAND_PLATFORM_DATABASE_URL: postgresql://phase65stack:${BRAND_AI_PHASE65_DB_PASSWORD}@db:5432/phase65stack
+      BRAND_PLATFORM_JOB_MODE: durable
+      BRAND_PLATFORM_ENV: local
+      BRAND_PLATFORM_DATA_DIR: /data
+      BRAND_PLATFORM_OFFLINE_CORROBORATION: "1"
+      BRAND_PLATFORM_MAX_CONCURRENT_JOBS: "1"
+    volumes:
+      - appdata:/data
+    networks: [private]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:18001:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 1.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/live', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    environment: *platform_env
+    volumes:
+      - appdata:/data
+    networks: [private]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 1.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; from brand_platform.db import Database; db=Database(os.environ['BRAND_PLATFORM_DATABASE_URL']); ok=db.service_alive('worker'); db.close(); raise SystemExit(0 if ok else 1)"]
+      interval: 20s
+      timeout: 8s
+      retries: 5
+
+  scheduler:
+    image: brand-ai-phase65-stack-api:latest
+    command: ["python", "-m", "brand_platform.durable_jobs", "scheduler"]
+    environment: *platform_env
+    volumes:
+      - appdata:/data
+    networks: [private]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; from brand_platform.db import Database; db=Database(os.environ['BRAND_PLATFORM_DATABASE_URL']); ok=db.service_alive('scheduler'); db.close(); raise SystemExit(0 if ok else 1)"]
+      interval: 20s
+      timeout: 8s
+      retries: 5
+
+  frontend:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+    network_mode: service:api
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  private:
+    internal: false
+
+volumes:
+  pgdata:
+  appdata:
