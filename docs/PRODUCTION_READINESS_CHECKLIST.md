@@ -17,6 +17,7 @@ Status as of 2026-12-29. This is evidence from isolated tests, not permission to
 | TLS, secrets and external ingress | Localhost profile only; no public TLS deployment | **Open** |
 | Offsite backup, retention and point-in-time recovery | Only isolated dump/restore drill | **Open** |
 | Live Gemini | No configured key; deterministic fallback and controlled provider tests | **Open** |
+| Dependency advisories | Frontend Docker build printed npm advisory counts; a follow-up npm audit request failed at the registry endpoint | **Open: review when advisory feed is reachable** |
 | Production security assessment | No independent penetration test or review of final deployment perimeter | **Open** |
 
 Public exposure and a production-ready claim remain blocked by browser isolation, API/frontend restart recovery, deployment TLS/secrets/ingress and operational recovery gaps. The localhost development service at port 8001 and the isolated stack at port 18001 are different environments.
