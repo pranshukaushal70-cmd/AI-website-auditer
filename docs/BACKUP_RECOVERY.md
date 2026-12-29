@@ -14,8 +14,19 @@ The backup uses SQLite's online backup API and verifies integrity and foreign ke
 
 ## PostgreSQL
 
-Use `pg_dump --format=custom` to a new file in protected storage and `pg_restore` into a new empty database. Verify schema migrations, table counts, ownership joins, and representative API reads before switching the application URL. Keep the old database intact for rollback. Schedule and test backups using the chosen hosting environment; PostgreSQL backup and restore have not been exercised here because no PostgreSQL server was available.
+Use `pg_dump --format=custom` to a new file in protected storage and `pg_restore` into a new empty database. Verify schema migrations, table counts, ownership joins, and representative API reads before switching the application URL. Keep the old database intact for rollback. Set retention, offsite copies and encryption according to deployment requirements; the local drill below did not implement automatic retention or offsite storage.
+
+Phase 6.5 ran this isolated PostgreSQL 17 drill on a test container. The source was `phase65_mig_197922c2ffd1`; a new destination `phase65_restore_6c21ec41463c` was created. Commands were executed only against the named test container, with the dump copied to ignored D: project storage:
+
+```text
+docker exec brand-ai-phase65-postgres pg_dump -U phase65 -d phase65_mig_197922c2ffd1 --format=custom --no-owner --no-acl -f /tmp/phase65-phase65_mig_197922c2ffd1.dump
+docker cp brand-ai-phase65-postgres:/tmp/phase65-phase65_mig_197922c2ffd1.dump backend/var/phase65/phase65-phase65_mig_197922c2ffd1.dump
+docker exec brand-ai-phase65-postgres psql -U phase65 -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE phase65_restore_6c21ec41463c"
+docker exec brand-ai-phase65-postgres pg_restore -U phase65 -d phase65_restore_6c21ec41463c --exit-on-error --single-transaction --no-owner --no-acl /tmp/phase65-phase65_mig_197922c2ffd1.dump
+```
+
+The destination was empty before restore. Every platform table matched the source count and ordered row digest. Both databases were at schema 11. Password authentication, audit/report reads, conversation ownership, monitoring history and the queued job were verified in the restored database. No existing database was overwritten. For another restore, choose a **new** empty destination and a **new** backup path; never run the sample `CREATE DATABASE` against a database that already exists.
 
 ## Interruption recovery
 
-The default local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. In durable mode, queued audits persist and an external worker requeues expired running leases after a delay; the scheduler resumes monitoring from stored due times and notification state. Neither mode runs work while its required processes are stopped. Forced worker termination with a live child process and PostgreSQL restore are still unverified.
+The default local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. In durable mode, queued audits persist and an external worker requeues expired running leases after a delay; the scheduler resumes monitoring from stored due times and notification state. Neither mode runs work while its required processes are stopped. Forced worker termination with a live child process remains unverified. The isolated PostgreSQL restore above passed; production offsite and point-in-time recovery remain unverified.
