@@ -67,7 +67,8 @@ def migrate(source: Path, destination_url: str) -> dict[str, int]:
                 cursor = _ordered_rows(source_conn, table)
                 counts[table] = 0
                 while batch := cursor.fetchmany(500):
-                    columns = list(batch[0])
+                    # sqlite3.Row iterates values; keys() returns the ordered column names.
+                    columns = list(batch[0].keys())
                     fields = ", ".join(columns)
                     marks = ", ".join("?" for _ in columns)
                     target.executemany(f"INSERT INTO {table} ({fields}) VALUES ({marks})",
