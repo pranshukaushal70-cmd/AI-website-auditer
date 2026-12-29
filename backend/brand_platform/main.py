@@ -57,6 +57,7 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
                                "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 }
@@ -174,8 +175,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
         if path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
             log.info("request", extra={"method": request.method, "path": path, "status_code": response.status_code,
                                        "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
+        if settings.environment == "production" and request.scope.get("scheme") == "https":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     @app.exception_handler(ApiError)
@@ -260,14 +264,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- identity ---------------------------------------------------------------------------
 
     def _session_response(request: Request, user: dict) -> JSONResponse:
+        request.app.state.auth.revoke(request.cookies.get(COOKIE))
         token, csrf = request.app.state.auth.create_session(user["id"])
         response = JSONResponse({"user": user, "csrf_token": csrf})
         response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
-                            secure=request.url.scheme == "https", samesite="strict", path="/")
+                            secure=settings.environment == "production" or request.url.scheme == "https",
+                            samesite="strict", path="/")
         return response
 
     @app.post("/api/auth/register", status_code=201)
     def register(body: RegisterBody, request: Request):
+        if settings.environment == "production":
+            raise ApiError(403, "registration_unavailable", "Registration is not enabled.")
         if not db(request).allow_rate_limit("register", request.client.host if request.client else "unknown", 4, 3600):
             raise ApiError(429, "rate_limited", "Too many registration attempts. Try again later.")
         try:

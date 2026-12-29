@@ -65,3 +65,9 @@ The original D: repository now has an optional pooled PostgreSQL adapter, transa
 ## Phase 6 durable queue and monitoring — 2026-12-29
 
 Migrations 10 and 11 add persistent audit jobs, worker/scheduler heartbeats, and owner-scoped monitoring execution history. Optional durable mode separates API, worker and scheduler processes; SQLite local mode remains the default. The database coordinates duplicate admission, per-user queue limits, cancellation, bounded retries and stale leases. Offline fixture tests exercised a queued audit after database reopen, monitoring notification recovery and ownership. The local user database was backed up, upgraded from schema 9 to 11, and verified with identical record counts, `integrity_check=ok`, no foreign-key violations and a repeat migration run. The app is responding at `http://127.0.0.1:8001/` with readiness 200. PostgreSQL multi-worker and forced process-interruption tests remain required before a production durability claim.
+
+## Phase 6 security continuation — 2026-12-29
+
+Production configuration now rejects insecure local database/job/fixture settings and disables self-registration. An operator provisioning CLI prompts for passwords. Login rotates existing sessions, and API responses add no-store and Permissions Policy headers. Controlled Gemini error/fallback tests passed. Public access stays disabled. See `SECURITY_REVIEW.md` for remaining local account-enumeration, email-recovery and crawler egress gaps. Checkpoints A–E are not complete.
+
+The existing regression CI remains in place; a new security workflow adds push/PR source secret scanning and PR dependency review with read-only permissions. It has not yet been observed running on GitHub. Docker services were not created because the daemon is unavailable and the loopback exposure guard has no verified container network path. See `CI_CD.md` and `DEPLOYMENT_PREPARATION.md`.

@@ -94,6 +94,7 @@ def parse_retention_days(raw: str | None, source: str = "BRAND_PLATFORM_RETENTIO
 
 @dataclass(frozen=True)
 class Settings:
+    environment: str = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_ENV", "local"))
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("BRAND_PLATFORM_DATA_DIR", REPO_ROOT / "backend" / "var")))
     database_url: str | None = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_DATABASE_URL"), repr=False)
     job_mode: str = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_JOB_MODE", "local"))
@@ -132,12 +133,19 @@ class Settings:
     experimental_llms_txt: bool = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_EXPERIMENTAL_LLMS_TXT") == "1")
 
     def __post_init__(self):
+        if self.environment not in ("local", "production"):
+            raise ValueError("BRAND_PLATFORM_ENV must be local or production")
         if self.database_url and not self.database_url.startswith(("postgresql://", "postgres://")):
             raise ValueError("BRAND_PLATFORM_DATABASE_URL must be a PostgreSQL URL")
         if self.job_mode not in ("local", "durable"):
             raise ValueError("BRAND_PLATFORM_JOB_MODE must be local or durable")
         if self.database_url and self.job_mode != "durable":
             raise ValueError("PostgreSQL requires BRAND_PLATFORM_JOB_MODE=durable")
+        if self.environment == "production" and (not self.database_url or self.job_mode != "durable"):
+            raise ValueError("Production requires PostgreSQL and durable jobs")
+        if self.environment == "production" and (not self.auth_required or self.local_fixture_port is not None
+                                                  or any(port not in (80, 443) for port in self.allowed_ports)):
+            raise ValueError("Production requires authentication, public web ports, and no local fixture")
         if self.retention_days is not None and not (
                 isinstance(self.retention_days, int) and not isinstance(self.retention_days, bool)
                 and RETENTION_MIN_DAYS <= self.retention_days <= RETENTION_MAX_DAYS):
