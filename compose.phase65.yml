@@ -108,8 +108,8 @@ services:
       - caddyconfig:/config
     security_opt: [no-new-privileges:true]
     ports:
-      - "127.0.0.1:18001:8080"
-      - "127.0.0.1:18443:8443"
+      - "${BRAND_AI_PHASE65_HTTP_BIND:-127.0.0.1:18001:8080}"
+      - "${BRAND_AI_PHASE65_HTTPS_BIND:-127.0.0.1:18443:8443}"
     depends_on:
       api:
         condition: service_healthy

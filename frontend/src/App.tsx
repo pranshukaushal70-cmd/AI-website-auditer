@@ -43,7 +43,7 @@ export function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       <header className={`topbar ${workspace ? "topbar-workspace" : ""}`}>
         <div className="topbar-inner">
-          <Link className="wordmark" to="/" aria-label="AI-Readiness Intelligence home">
+          <Link className="wordmark" to="/" aria-label="ASTRA / INTELLIGENCE home">
             <span className="wordmark-glyph" aria-hidden="true">✦</span>
             <span className="wordmark-text">ASTRA<span className="wordmark-sub"> / INTELLIGENCE</span></span>
           </Link>

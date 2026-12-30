@@ -27,6 +27,23 @@ docker exec brand-ai-phase65-postgres pg_restore -U phase65 -d phase65_restore_6
 
 The destination was empty before restore. Every platform table matched the source count and ordered row digest. Both databases were at schema 11. Password authentication, audit/report reads, conversation ownership, monitoring history and the queued job were verified in the restored database. No existing database was overwritten. For another restore, choose a **new** empty destination and a **new** backup path; never run the sample `CREATE DATABASE` against a database that already exists.
 
+## Phase 7 local recovery drill and proposed policy
+
+On 2026-12-30 a separate `brand-ai-phase7-stack` Compose project ran with its own PostgreSQL volume. The running test database had authenticated user, audit/report, job, conversation, competitor, monitoring and notification records. The following commands created a new dump and restored it to a **new** database; they must not be rerun with the same names. The local dump was copied into ignored D-drive project storage.
+
+```text
+docker exec brand-ai-phase7-stack-db-1 pg_dump -U phase65stack -d phase65stack --format=custom --no-owner --no-acl -f /tmp/phase7-e2e-8fa7d0.dump
+docker cp brand-ai-phase7-stack-db-1:/tmp/phase7-e2e-8fa7d0.dump backend/var/phase65/phase7-e2e-8fa7d0.dump
+docker exec brand-ai-phase7-stack-db-1 psql -U phase65stack -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE phase7_restore_8fa7d0"
+docker exec brand-ai-phase7-stack-db-1 pg_restore -U phase65stack -d phase7_restore_8fa7d0 --exit-on-error --single-transaction --no-owner --no-acl /tmp/phase7-e2e-8fa7d0.dump
+```
+
+The 60,760-byte D-drive dump had SHA-256 `221732f76412d7a77d6928715117f2e74c06ab84322f6729fb37397911c9bf8d`. The read-only verifier compared all 15 table counts and all 14 stable table content digests. `service_heartbeats` had the same two rows, but live workers changed heartbeat timestamps after the dump, so its moving-source digest was excluded. The restored database reached schema 11; counts included 9 users, 10 audits/jobs, 7 reports, 6 conversation messages, 2 monitoring runs and 2 notifications. No existing database was overwritten. This is a small local restore, not a production recovery-time measurement.
+
+An isolated SQLite schema-11 database was copied to `backend/var/phase65/phase7-local-transfer/` and restored to a distinct file. Both copies passed integrity and foreign-key checks, measured 225,280 bytes, and returned the same representative audit. A three-test SQLite backup suite passed, including an injected destination failure: only the newly created incomplete output was removed; a separate existing file and the source remained intact. The transfer stayed on the D drive and is **not** offsite storage.
+
+Suggested deployment policy, pending implementation and drills: take a verified daily backup; retain 7 daily, 4 weekly and 12 monthly recovery points in protected storage; use a separate encrypted destination with a managed encryption key and tested key-recovery procedure. An `age` recipient key or equivalent open-source encryption can be configured by an operator, with the private key held outside the application host. Design for a 24-hour RPO and 4-hour RTO only after scheduling, offsite transfer, regular restore drills and alerting have actually met those objectives. Write dumps to a uniquely named `.partial` path, validate with `pg_restore --list`, then atomically rename to a final name so an interrupted dump cannot masquerade as complete. Automatic scheduling, retention pruning, encryption, offsite transfer, point-in-time recovery and those RPO/RTO objectives remain unverified.
+
 ## Interruption recovery
 
 The default local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. In durable mode, queued audits persist and an external worker requeues expired running leases after a delay; the scheduler resumes monitoring from stored due times and notification state. Neither mode runs work while its required processes are stopped. Phase 6.5 force-killed a dedicated worker tree with a live fixture child; its expired lease was recovered and a replacement worker stored one report version. The isolated PostgreSQL restore above passed; production offsite and point-in-time recovery remain unverified.
