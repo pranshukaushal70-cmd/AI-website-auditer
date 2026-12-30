@@ -1,0 +1,226 @@
+{
+  "harness": "eval-harness/1",
+  "dataset": {
+    "version": "v3",
+    "sha256": "5242cf81e360f0eaafb9221420c59a721398412e58c3077f5dff2bbf8c569b92",
+    "cases": 4,
+    "labels": 12,
+    "current_year": 2026
+  },
+  "engine_manifest_version": "1.4.0",
+  "per_detector": {
+    "technical.viewport": {
+      "labelled": 4,
+      "positives": 1,
+      "negatives": 3,
+      "abstained": 0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0
+    },
+    "technical.noindex": {
+      "labelled": 4,
+      "positives": 2,
+      "negatives": 2,
+      "abstained": 0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "tn": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0
+    },
+    "engagement.h1": {
+      "labelled": 4,
+      "positives": 1,
+      "negatives": 3,
+      "abstained": 0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0
+    }
+  },
+  "per_kind": {
+    "edge": {
+      "labelled": 9,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 5,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0
+    },
+    "typical": {
+      "labelled": 3,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0
+    }
+  },
+  "micro": {
+    "tp": 4,
+    "fp": 0,
+    "fn": 0,
+    "tn": 8,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "accuracy": 1.0
+  },
+  "macro_f1": 1.0,
+  "abstentions": 0,
+  "errors": [],
+  "rows": [
+    {
+      "case": "complete",
+      "kind": "typical",
+      "detector": "engagement.h1",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Found 1 H1 tags.",
+      "rationale": "Exactly one descriptive H1 with three words."
+    },
+    {
+      "case": "complete",
+      "kind": "typical",
+      "detector": "technical.noindex",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "",
+      "rationale": "No noindex meta tag or HTTP header."
+    },
+    {
+      "case": "complete",
+      "kind": "typical",
+      "detector": "technical.viewport",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Viewport meta tag is declared, ensuring proper responsive scaling on mobile devices.",
+      "rationale": "width=device-width viewport is present."
+    },
+    {
+      "case": "missing-viewport-two-h1",
+      "kind": "edge",
+      "detector": "engagement.h1",
+      "expected": 1,
+      "predicted": 1,
+      "outcome": "tp",
+      "engine_evidence": "Found 2 H1 tags. Multiple H1 tags can dilute the page's primary theme.",
+      "rationale": "Two H1 elements compete for the primary heading."
+    },
+    {
+      "case": "missing-viewport-two-h1",
+      "kind": "edge",
+      "detector": "technical.noindex",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "",
+      "rationale": "No noindex meta tag or HTTP header."
+    },
+    {
+      "case": "missing-viewport-two-h1",
+      "kind": "edge",
+      "detector": "technical.viewport",
+      "expected": 1,
+      "predicted": 1,
+      "outcome": "tp",
+      "engine_evidence": "Viewport meta tag is missing on 1 sampled page(s), degrading responsive rendering and mobile readability.",
+      "rationale": "No viewport meta tag."
+    },
+    {
+      "case": "meta-noindex",
+      "kind": "edge",
+      "detector": "engagement.h1",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Found 1 H1 tags.",
+      "rationale": "Exactly one descriptive H1 with three words."
+    },
+    {
+      "case": "meta-noindex",
+      "kind": "edge",
+      "detector": "technical.noindex",
+      "expected": 1,
+      "predicted": 1,
+      "outcome": "tp",
+      "engine_evidence": "noindex detected on 1 crawled page(s).",
+      "rationale": "Robots meta tag explicitly contains noindex."
+    },
+    {
+      "case": "meta-noindex",
+      "kind": "edge",
+      "detector": "technical.viewport",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Viewport meta tag is declared, ensuring proper responsive scaling on mobile devices.",
+      "rationale": "width=device-width viewport is present."
+    },
+    {
+      "case": "header-noindex",
+      "kind": "edge",
+      "detector": "engagement.h1",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Found 1 H1 tags.",
+      "rationale": "Exactly one descriptive H1 with three words."
+    },
+    {
+      "case": "header-noindex",
+      "kind": "edge",
+      "detector": "technical.noindex",
+      "expected": 1,
+      "predicted": 1,
+      "outcome": "tp",
+      "engine_evidence": "HTTP X-Robots-Tag contains noindex: noindex.",
+      "rationale": "HTTP X-Robots-Tag explicitly contains noindex."
+    },
+    {
+      "case": "header-noindex",
+      "kind": "edge",
+      "detector": "technical.viewport",
+      "expected": 0,
+      "predicted": 0,
+      "outcome": "tn",
+      "engine_evidence": "Viewport meta tag is declared, ensuring proper responsive scaling on mobile devices.",
+      "rationale": "width=device-width viewport is present."
+    }
+  ],
+  "runtime": {
+    "python": "3.12.3",
+    "platform": "Windows",
+    "per_case_seconds_median": 0.0015,
+    "per_case_seconds_max": 0.053
+  }
+}

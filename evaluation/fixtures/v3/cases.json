@@ -1,0 +1,41 @@
+{
+  "version": "v3",
+  "current_year": 2026,
+  "description": "Phase 7 additive, manually labelled original HTML fixtures. Frozen v1 and v2 files are unchanged.",
+  "annotator": "Single AI-assisted annotator, 2026-12-30. Labels were assigned from markup and headers before running the evaluator; no independent human adjudication.",
+  "cases": [
+    {
+      "id": "complete",
+      "page": "complete.html",
+      "url": "https://phase7-complete.example/",
+      "kind": "typical",
+      "labels": {"technical.viewport": false, "technical.noindex": false, "engagement.h1": false},
+      "rationale": {"technical.viewport": "width=device-width viewport is present.", "technical.noindex": "No noindex meta tag or HTTP header.", "engagement.h1": "Exactly one descriptive H1 with three words."}
+    },
+    {
+      "id": "missing-viewport-two-h1",
+      "page": "missing_viewport_two_h1.html",
+      "url": "https://phase7-guide.example/",
+      "kind": "edge",
+      "labels": {"technical.viewport": true, "technical.noindex": false, "engagement.h1": true},
+      "rationale": {"technical.viewport": "No viewport meta tag.", "technical.noindex": "No noindex meta tag or HTTP header.", "engagement.h1": "Two H1 elements compete for the primary heading."}
+    },
+    {
+      "id": "meta-noindex",
+      "page": "meta_noindex.html",
+      "url": "https://phase7-archive.example/",
+      "kind": "edge",
+      "labels": {"technical.viewport": false, "technical.noindex": true, "engagement.h1": false},
+      "rationale": {"technical.viewport": "width=device-width viewport is present.", "technical.noindex": "Robots meta tag explicitly contains noindex.", "engagement.h1": "Exactly one descriptive H1 with three words."}
+    },
+    {
+      "id": "header-noindex",
+      "page": "header_noindex.html",
+      "url": "https://phase7-preview.example/",
+      "kind": "edge",
+      "headers": {"X-Robots-Tag": "noindex"},
+      "labels": {"technical.viewport": false, "technical.noindex": true, "engagement.h1": false},
+      "rationale": {"technical.viewport": "width=device-width viewport is present.", "technical.noindex": "HTTP X-Robots-Tag explicitly contains noindex.", "engagement.h1": "Exactly one descriptive H1 with three words."}
+    }
+  ]
+}

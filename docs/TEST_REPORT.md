@@ -1,11 +1,5 @@
 # Test report — 2026-12-27
 
-## Phase 7 Checkpoint C local TLS and dependency verification — 2026-12-30
-
-Headless Edge loaded the rebuilt frontend through localhost:18001 with status 200, rendered content and no page errors. The first smoke command failed only while printing a Unicode title through Windows cp1252; rerun with ASCII-safe output passed.
-
-Real Docker: four rebuilt application images, five healthy services, HTTP and local internal-CA HTTPS readiness 200, local chain verification, secure cookie/CORS/trusted-proxy smoke passed, nonroot Linux secret file accepted at 0600 and rejected at 0644. This is a localhost integration profile, not public TLS. Python complete backend suite: 360 passed, 1 skipped, 1 warning. Focused exposure/auth/secret tests: 117 passed, 1 Windows POSIX-mode skip. Frontend: 42 passed; TypeScript and Vite production build passed. Advisory-feed results: npm runtime 0, npm complete lockfile 8 development-tool findings; pip-audit 1 unresolved Pillow finding. These counts are from actual runs in this checkpoint.
-
 Source checkout: clean `main`, commit `64bf024`. Tests used Python 3.12.3 and Node 24.21.0. Existing virtual environment was Python 3.12.3; D: already contained frontend dependencies and a built UI. PowerShell blocks the `npm.ps1` shim, so checks invoked `npm.cmd` directly.
 
 | Check | Actual result |
@@ -162,3 +156,11 @@ The final dedicated stack shows five healthy services, users=2, audits=1, report
 The new injected-DNS test ran a controlled HTTP service on host loopback. For each technical, trust and engagement urllib fetcher, the target hostname returned a public address during URL validation and loopback at connection time. Proxy environment variables pointed at the local service. All three calls were blocked and the local service received zero requests. This is an in-process DNS-switch fixture, not a live malicious DNS server or browser test. The focused URL, phase-6 security and engine suite passed 162 tests in 152.29 seconds. Ruff passed for the new test and egress probe.
 
 A disposable Python HTTP container on the dedicated private Docker network served HTTP 200 to itself. From the nonroot firewall worker, the same named service was unreachable. The probe also failed to connect to IPv6 loopback/private, metadata, IPv4 loopback/private/shared targets, while PostgreSQL schema 11 and example.com:443 remained reachable. The fixture was stopped after the test. The browser remains disabled because it would inherit the worker's PostgreSQL network exception; no isolated Chromium subresource test has passed.
+
+## Phase 7 Checkpoint C local TLS and dependency verification — 2026-12-30
+
+Real Docker: four rebuilt application images, five healthy services, HTTP and local internal-CA HTTPS readiness 200, local chain verification, secure cookie/CORS/trusted-proxy smoke passed, nonroot Linux secret file accepted at 0600 and rejected at 0644. Headless Edge loaded the frontend with status 200 and no page errors. Python backend suite: 360 passed, 1 skipped, 1 warning. Focused exposure/auth/secret tests: 117 passed, 1 Windows POSIX-mode skip. Frontend: 42 passed; TypeScript and Vite production build passed. Advisory-feed results: npm runtime 0, complete lockfile 8 development-tool findings; pip-audit 1 unresolved Pillow finding.
+
+## Phase 7 Checkpoint D real-site and additive fixture evaluation — 2026-12-30
+
+Real firewalled Docker worker: Python.org one-page crawl complete in 16.586 seconds, 31 checks, 8 findings and 5 actions; W3C one-page attempt partial in 11.415 seconds because the site returned HTTP 403. Both checked robots. Host Windows W3C attempt failed at robots due socket access denial. Additive v3 original HTML/header fixture dataset: 4 cases, 12 manually prelabelled labels, micro precision/recall/F1 1.00/1.00/1.00, no abstentions; `--check` reproduced output. Small selected fixtures and one AI-assisted annotator limit generalization. Gemini key absent; no live model response tested.
