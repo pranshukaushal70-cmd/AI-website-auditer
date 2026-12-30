@@ -1,8 +1,17 @@
-:8080 {
+{
+    skip_install_trust
+    auto_https disable_redirects
+}
+
+(app) {
     encode gzip
 
     handle /api/* {
-        reverse_proxy unix//run/brand/api.sock
+        reverse_proxy unix//run/brand/api.sock {
+            header_up -X-Forwarded-For
+            header_up -X-Real-IP
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
     handle {
@@ -10,4 +19,14 @@
         try_files {path} /index.html
         file_server
     }
+}
+
+:8080 {
+    import app
+}
+
+https://localhost:8443 {
+    tls internal
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    import app
 }

@@ -1,5 +1,13 @@
 # Phase 7 continuation
 
+## Checkpoint C — local TLS, secret injection and dependency review
+
+An isolated headless Edge smoke test loaded the rebuilt frontend at localhost:18001 with HTTP 200, visible content and no page errors after the React Router migration.
+
+The isolated five-service stack was rebuilt with FastAPI 0.170.3 and Starlette 1.6.0. The frontend uses React Router 7.18.8, Vite 5.4.21 and Vitest 2.1.9. Frontend tests passed 42/42, TypeScript and the production build passed; the complete backend suite passed 360 with one skip and one Starlette test-client deprecation warning. A local HTTPS smoke test verified readiness 200, Secure/HttpOnly/SameSite Strict cookie, same-origin profile mutation, no foreign-origin CORS grant and rejection of forged forwarded scheme over HTTP. All five rebuilt services were healthy; the public local Caddy CA certificate validated the TLS chain. A synthetic secret file in the nonroot Linux API container was accepted at mode 0600 and rejected at 0644. The exposure/auth/secret focused suite passed 117 with one Windows-only POSIX permission test skipped.
+
+`npm audit --omit=dev` reported zero runtime findings after the updates. The complete lockfile still has eight development-tool advisories (three moderate, two high, three critical); their suggested major upgrades need a Node/toolchain migration beyond this checkpoint. `pip-audit` found one unresolved Pillow 13.0.0 advisory (CVE-2026-137940) with no installable fix at verification time; the prior 14 Starlette findings cleared. This profile remains localhost-only with an internal CA. Public TLS, browser isolation, external secret manager, offsite backup and independent deployment review remain open. No live Gemini key was available. The C commit and push status must be recorded after verification.
+
 ## Verified starting point — 2026-12-29
 
 Canonical D: repository was clean on `main` at `3d8f71f5ea5ff63a30d8fc3b92e38169fe964d5b`, with the expected GitHub origin. Docker Desktop 29.8.2 and Compose v5.5.1 were available. The dedicated Phase 6.5 PostgreSQL, API, worker, scheduler and frontend services were healthy. The original app remained at localhost port 8001; the isolated stack used localhost port 18001. Python 3.12.3 and Node 24.21.0 were available. C: had about 5.71 GB free and D: about 63.8 GB free. Other projects' Docker resources were not changed. Phase 6.5's 550 backend/engine/evaluation passes, 42 frontend passes, one skip and live PostgreSQL/migration/recovery checks are the inherited baseline, not new Phase 7 results.

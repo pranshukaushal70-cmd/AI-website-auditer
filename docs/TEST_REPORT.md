@@ -1,5 +1,11 @@
 # Test report — 2026-12-27
 
+## Phase 7 Checkpoint C local TLS and dependency verification — 2026-12-30
+
+Headless Edge loaded the rebuilt frontend through localhost:18001 with status 200, rendered content and no page errors. The first smoke command failed only while printing a Unicode title through Windows cp1252; rerun with ASCII-safe output passed.
+
+Real Docker: four rebuilt application images, five healthy services, HTTP and local internal-CA HTTPS readiness 200, local chain verification, secure cookie/CORS/trusted-proxy smoke passed, nonroot Linux secret file accepted at 0600 and rejected at 0644. This is a localhost integration profile, not public TLS. Python complete backend suite: 360 passed, 1 skipped, 1 warning. Focused exposure/auth/secret tests: 117 passed, 1 Windows POSIX-mode skip. Frontend: 42 passed; TypeScript and Vite production build passed. Advisory-feed results: npm runtime 0, npm complete lockfile 8 development-tool findings; pip-audit 1 unresolved Pillow finding. These counts are from actual runs in this checkpoint.
+
 Source checkout: clean `main`, commit `64bf024`. Tests used Python 3.12.3 and Node 24.21.0. Existing virtual environment was Python 3.12.3; D: already contained frontend dependencies and a built UI. PowerShell blocks the `npm.ps1` shim, so checks invoked `npm.cmd` directly.
 
 | Check | Actual result |

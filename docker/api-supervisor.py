@@ -31,7 +31,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, _stop)
     processes = [
         subprocess.Popen(["socat", f"UNIX-LISTEN:{SOCKET},fork,mode=660", "TCP:127.0.0.1:8001"]),
-        subprocess.Popen([sys.executable, "-m", "brand_platform", "--port", "8001"]),
+        subprocess.Popen([sys.executable, "-m", "brand_platform", "--port", "8001", "--trusted-socket-proxy"]),
     ]
     try:
         while not STOPPING:

@@ -21,6 +21,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1", help="loopback address to bind (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--trusted-socket-proxy", action="store_true",
+                        help="trust HTTPS scheme only from the loopback socket relay (container profile)")
     args = parser.parse_args(argv)
     if not is_loopback_host(args.host):
         parser.error(f"refusing to bind {args.host!r}: only loopback addresses are supported "
@@ -49,7 +51,10 @@ def main(argv=None, run=None, out=None) -> int:
         run = uvicorn.run
     from .main import app
     print(startup_banner(args.host, args.port), file=out or sys.stderr, flush=True)
-    run(app, host=args.host, port=args.port, **UVICORN_OPTIONS)
+    options = dict(UVICORN_OPTIONS)
+    if args.trusted_socket_proxy:
+        options.update(proxy_headers=True, forwarded_allow_ips="127.0.0.1")
+    run(app, host=args.host, port=args.port, **options)
     return 0
 
 

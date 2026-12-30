@@ -13,6 +13,8 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .config import read_secret
+
 
 class StepResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -103,7 +105,7 @@ class OllamaProvider:
 
 
 def configured_provider() -> LLMProvider | None:
-    key = os.environ.get("GEMINI_API_KEY")
+    key = read_secret("GEMINI_API_KEY")
     if key:
         return GeminiProvider(key, os.environ.get("BRAND_PLATFORM_GEMINI_MODEL", "gemini-3.5-flash-lite"))
     model = os.environ.get("BRAND_PLATFORM_OLLAMA_MODEL")

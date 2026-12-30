@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,34 @@ from .intelligence import DEFAULT_PENALTIES, DEFAULT_WEIGHTS
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENGINE_ENTRYPOINT = REPO_ROOT / "skills" / "audit-orchestrator" / "scripts" / "run_audit.py"
 ENGINE_MANIFEST = REPO_ROOT / "marketplace.json"
+
+
+def read_secret(name: str) -> str | None:
+    """Read a bounded secret from an environment value or an absolute mounted file."""
+    value, filename = os.environ.get(name), os.environ.get(f"{name}_FILE")
+    if value is not None and filename is not None:
+        raise ValueError(f"Set either {name} or {name}_FILE, not both")
+    if filename is None:
+        return value
+    path = Path(filename)
+    if not path.is_absolute() or path.is_symlink() or not path.is_file():
+        raise ValueError(f"{name}_FILE must name an absolute regular file")
+    if os.name != "nt" and os.environ.get("BRAND_PLATFORM_ENV") == "production" \
+            and stat.S_IMODE(path.stat().st_mode) & 0o077:
+        raise ValueError(f"{name}_FILE must be readable only by its owner in production")
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"{name}_FILE cannot be read") from exc
+    if len(data) > 4096 or b"\x00" in data:
+        raise ValueError(f"{name}_FILE is invalid or too large")
+    try:
+        result = data.decode("utf-8").rstrip("\r\n")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{name}_FILE must be UTF-8") from exc
+    if not result or "\n" in result or "\r" in result:
+        raise ValueError(f"{name}_FILE must contain one nonempty line")
+    return result
 
 
 def _int(name: str, default: int, low: int, high: int) -> int:
@@ -96,7 +125,7 @@ def parse_retention_days(raw: str | None, source: str = "BRAND_PLATFORM_RETENTIO
 class Settings:
     environment: str = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_ENV", "local"))
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("BRAND_PLATFORM_DATA_DIR", REPO_ROOT / "backend" / "var")))
-    database_url: str | None = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_DATABASE_URL"), repr=False)
+    database_url: str | None = field(default_factory=lambda: read_secret("BRAND_PLATFORM_DATABASE_URL"), repr=False)
     job_mode: str = field(default_factory=lambda: os.environ.get("BRAND_PLATFORM_JOB_MODE", "local"))
     max_user_jobs: int = field(default_factory=lambda: _int("BRAND_PLATFORM_MAX_USER_JOBS", 2, 1, 8))
     # Test-fixture compatibility only. Production always uses the default; no environment switch exists.

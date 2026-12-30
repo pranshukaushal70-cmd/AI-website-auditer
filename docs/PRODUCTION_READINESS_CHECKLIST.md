@@ -14,10 +14,12 @@ Status as of 2026-12-29. This is evidence from isolated tests, not permission to
 | API/frontend service restart | Separate networks and a mode-0660 Unix socket relay replaced namespace sharing; API restart recovered API route to 200 without recreation, and static frontend stayed at 200. Frontend health changed unhealthy/healthy when API stopped/started | Verified for controlled restart; automatic crash restart still open |
 | Browser subresource isolation | Rendering disabled by platform subprocess; no separate browser request policy or malicious-page integration | **Open: keep rendering disabled** |
 | DNS rebinding and redirect defense | Injected public-to-loopback DNS switch against a controlled local HTTP server blocked all three fetchers; live worker firewall blocked an internal HTTP fixture | Tested layers; adversarial DNS-server and browser-path tests still open |
-| TLS, secrets and external ingress | Localhost profile only; no public TLS deployment | **Open** |
+| TLS and file secrets | Local Caddy internal CA on localhost:18443, validated TLS chain and secure cookie/proxy tests; owner-only secret file check in nonroot Linux container | Verified locally; public ingress and trusted certificates **open** |
 | Offsite backup, retention and point-in-time recovery | Only isolated dump/restore drill | **Open** |
 | Live Gemini | No configured key; deterministic fallback and controlled provider tests | **Open** |
-| Dependency advisories | Frontend Docker build printed npm advisory counts; a follow-up npm audit request failed at the registry endpoint | **Open: review when advisory feed is reachable** |
+| Dependency advisories | `npm audit --omit=dev`: 0 runtime findings after React Router 7 and compatible patches; full lockfile: 8 development-tool findings (3 moderate, 2 high, 3 critical). `pip-audit`: 1 Pillow 13.0.0 advisory without a published fix; 14 earlier Starlette findings cleared by FastAPI/Starlette update | **Open: developer-tool and Pillow advisories** |
 | Production security assessment | No independent penetration test or review of final deployment perimeter | **Open** |
 
 Public exposure and a production-ready claim remain blocked by browser isolation, deployment TLS/secrets/ingress and operational recovery gaps. The localhost development service at port 8001 and the isolated stack at port 18001 are different environments.
+
+Phase 7 local HTTPS is `https://localhost:18443` with an internal CA. It does not close the public TLS/ingress gate. The dependency counts above are point-in-time advisory-feed results, not a guarantee of future vulnerability absence.

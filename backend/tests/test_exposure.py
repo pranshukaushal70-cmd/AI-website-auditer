@@ -429,6 +429,17 @@ def test_launcher_binds_loopback_and_ignores_proxy_headers():
         assert launcher.parse_args(["--host", host]).host == host
 
 
+def test_socket_proxy_opt_in_trusts_only_loopback(monkeypatch):
+    calls = []
+    monkeypatch.setattr(launcher, "startup_banner", lambda *_: "local socket proxy")
+    launcher.main(["--port", "8123", "--trusted-socket-proxy"],
+                  run=lambda _app, **kwargs: calls.append(kwargs))
+    assert calls == [{"host": "127.0.0.1", "port": 8123, "proxy_headers": True,
+                      "server_header": False, "forwarded_allow_ips": "127.0.0.1"}]
+    with pytest.raises(SystemExit):
+        launcher.parse_args(["--host", "0.0.0.0", "--trusted-socket-proxy"])
+
+
 def test_launcher_prints_the_local_only_no_auth_warning_before_serving():
     import io
     events, out = [], io.StringIO()
