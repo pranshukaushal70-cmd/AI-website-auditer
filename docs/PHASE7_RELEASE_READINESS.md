@@ -4,7 +4,7 @@ Status: **not production-ready; public exposure disabled.** Evidence refers to t
 
 | Release gate | Actual evidence | Decision |
 | --- | --- | --- |
-| Source, remote and baseline | Canonical `main`, verified GitHub remote and checkpoint SHA matching after A–E; final local regression passed 556 with two skips | Final F push and hosted checks pending |
+| Source, remote and baseline | Canonical `main`; Checkpoint F `9e54f403` pushed with matching remote SHA; hosted CI and security scans passed; final local regression passed 556 with two skips | Source and checkpoint verified |
 | Database and queue | PostgreSQL 17 schema 11, Phase 6.5 multi-worker lease recovery, Phase 7 isolated authenticated workflow and database restore | Local integration verified; no exactly-once claim |
 | API/frontend restart | Separate socket relay; controlled API restart returned frontend API route to 200 with unchanged test records | Controlled recovery verified; automatic crash-loop failover not proven |
 | Crawler URL and network policy | Injected DNS switch blocked three urllib fetchers; live firewall blocked internal fixture and allowed public HTTPS | Tested layers verified; adversarial DNS server and independent review open |
@@ -15,7 +15,7 @@ Status: **not production-ready; public exposure disabled.** Evidence refers to t
 | Performance | 100+100 keep-alive readiness requests and 20 Edge navigations measured on 4 CPU/3.76 GiB Docker | Bounded laptop sample only; sustained capacity unknown |
 | Accessibility | 18 axe scans clear after wordmark fix; mobile keyboard skip link and responsive check | Contrast/name incomplete, screen-reader/user testing **open** |
 | Backup and restoration | Separate PostgreSQL restore: 15 counts and 14 stable digests; isolated SQLite restore and injected interruption test | Scheduling, encrypted offsite, PITR and proven RPO/RTO **open** |
-| Dependencies and CI | Local `npm audit` runtime zero, eight dev findings; pip-audit one Pillow finding; Node 24 LTS Docker build passed; CI uses read-only permissions and secret scan | Advisories and container image CVE scan unresolved; final remote F CI status pending |
+| Dependencies and CI | Local `npm audit` runtime zero, eight dev findings; pip-audit one Pillow finding; Node 24 LTS Docker build passed; CI uses read-only permissions and secret scan; hosted F checks passed | Advisories and container image CVE scan unresolved |
 | Production perimeter | Loopback exposure guard remains enabled; all test host ports bind localhost | **Critical blocker: no public deployment** |
 
 Before any release, complete the critical browser and ingress gates, verify trusted TLS and client-aware rate limits, implement external secrets and backups, resolve or formally accept advisories, run human accessibility and independent security reviews, and repeat restart/recovery drills on the target infrastructure. Local test results do not establish a production service-level objective.
