@@ -1,0 +1,16 @@
+# Phase 8 dependency and image scan
+
+All scans here used the local image bytes, with no registry deployment. Reports and cache are under ignored `backend/var/phase65/phase8-scans/` and `phase8-trivy-cache/`. Trivy 0.77.0 used its 2026-12-31 advisory database. Image counts are findings, not unique exploitable defects.
+
+A separate local CycloneDX 1.7 SBOM for the rebuilt API image contained 129 components. It was generated without vulnerability enrichment, so the JSON CVE report remains the advisory evidence. The 246,466-byte SBOM stays in ignored project storage.
+
+| Image | OS findings | Language/binary findings | Critical | High | Fix status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Phase 7 API before update | 255 Debian | 13 Python | 0 | 54 | Pillow lacked a published fix; 12 Python matches named fixes |
+| Phase 8 API check build | 255 Debian | 4 Python | 0 | 55 | One Pillow and three setuptools matches; source runtime import of setuptools failed |
+| Phase 7 frontend | 43 Alpine | 38 Caddy binary | 0 | 22 | 78 of 81 findings named fixes in the scanner |
+| Phase 8 frontend check build | 43 Alpine | 38 Caddy binary | 0 | 22 | Base tag resolved to the same Caddy digest; no reduction |
+
+The API image's OS result had zero `FixedVersion` values in this Trivy feed; the frontend's OS result had 43 and Caddy binary result had 35. A result with no fix version is not a waiver. The frontend application is static in the final Caddy image; its audited development dependencies are not shipped as Node packages in that image. The `npm` full and runtime audits both found zero after the lockfile update. `pip-audit` still found Pillow CVE-2026-137940; ReportLab brings Pillow in, and the application's code does not invoke ImageMath. Do not suppress either finding.
+
+Next steps: inspect the base-image advisory provenance and fixed versions, test refreshed immutable base digests when available, check whether setuptools findings originate from build attestation rather than the final filesystem, and rescan API, worker, scheduler, frontend and PostgreSQL images before any release. Preserve the raw scan reports for local review; they are generated data and are not committed.
