@@ -1,5 +1,9 @@
 # Development roadmap — proposed work
 
+## Phase 8 recommended sequence — 2026-12-30
+
+First close the critical browser subresource and public ingress release gates with an independent network-boundary review; retain disabled rendering if isolation fails. Then implement scheduled encrypted offsite backup and restoration, client-aware edge limits, secret rotation, production TLS/host configuration, and target-environment crash/recovery drills. Resolve or review the Pillow/development-tool advisories, obtain human accessibility and real-site finding labels, and optionally test Gemini with an operator-provided key. Only after the gates pass, prepare a canary and rollback plan for an explicitly authorized prototype. `PHASE8_DEPLOYMENT_PLAN.md` compares current no-card free prototype options; none is verified as a reliable always-on production host for this five-service architecture. No deployment was performed in Phase 7.
+
 All items below are planned unless explicitly described as already present in `PROJECT_STATUS.md`.
 
 ## Phase 2: reliable local product

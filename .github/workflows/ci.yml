@@ -28,10 +28,14 @@ jobs:
       - run: python tests/test_all_rubric_cases.py
       - run: python tests/test_round3_polish.py
       - run: python tests/test_engine_fixes.py
+      - run: python tests/test_phase2_signals.py
       - run: python verify_marketplace.py
       - run: python evaluation/test_evaluation.py
+      - run: python evaluation/test_phase2_evaluation.py
       - name: Detector evaluation must reproduce the committed results
         run: python evaluation/run_evaluation.py --check
+      - name: Phase 7 additive evaluation must reproduce
+        run: python evaluation/run_evaluation.py --dataset v3 --check
 
   backend:
     name: backend pytest + ruff
@@ -60,7 +64,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci

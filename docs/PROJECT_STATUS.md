@@ -1,5 +1,9 @@
 # Project status — 2026-12-27
 
+## Current Phase 7 summary — 2026-12-30
+
+The canonical D-drive `main` repository now has the Phase 6.5 PostgreSQL/durable-worker baseline plus verified API/frontend restart recovery through a restricted Unix socket, local internal-CA TLS, owner-only file-secret support, crawler DNS-switch and container-firewall tests, and a second isolated five-service Docker workflow stack. The latter passed authenticated audit, competitor, assistant, monitoring, export and tenant-isolation flows, a persistent login rate limit, bounded performance sampling, an axe-core accessibility scan after a wordmark fix, and separate PostgreSQL/SQLite restore drills. React Router and FastAPI/Starlette security updates cleared the npm runtime and earlier Starlette findings. `docs/PHASE7_RELEASE_READINESS.md` tracks exact evidence and open gates. Earlier sections are historical snapshots and should not be read as current statements that authentication or Docker support is absent. Public deployment and browser rendering remain disabled; the live Gemini key and offsite backup are unavailable. Final full regression and GitHub backup status are recorded in the latest `TEST_REPORT.md` and `PHASE7_CONTINUATION.md` sections.
+
 ## Scope and provenance
 
 This review used the clean `main` checkout at `D:\Projects\adobe_final_submission round 4\brand-ai-readiness-audit` (commit `64bf024`). The sandbox could read that checkout but could not write to D:, so documentation was added to a local Git clone at `C:\Users\hp\Documents\brand-ai-readiness-audit-phase1`. No changes were made to the D: checkout, and nothing was committed, pushed, or deployed. The older D: desktop copy is on `master` and was not selected.

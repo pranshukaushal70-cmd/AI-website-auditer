@@ -1,5 +1,13 @@
 # Test report — 2026-12-27
 
+## Phase 7 final regression — 2026-12-31
+
+Nonoverlapping local suites: backend pytest 365 passed, 2 skipped, 1 Starlette test-client deprecation warning (159.00 s); engine rubric 48, polish 20, engine fixes 104, Phase 2 signals 7; evaluation tests 10 plus Phase 2 evaluation 2. Total **556 passed, 2 skipped**. The skips were unavailable Windows symlink privilege and POSIX secret-file mode review on Windows; the owner-only mode check passed in the Linux API container. Marketplace verification passed, including its own repeated fixture suites. Frozen v1 detector evaluation reproduced micro F1 0.92 over 103 labels; additive v3 reproduced 1.00 over 12 selected labels. Frontend Vitest 42 passed with existing React `act(...)` warnings; TypeScript and 65-module Vite production build passed. `ruff check backend evaluation` passed.
+
+Final advisory feeds: `npm audit --omit=dev` found zero runtime vulnerabilities; full npm audit found 8 development-tool vulnerabilities (3 moderate, 2 high, 3 critical). `pip-audit -r backend/requirements.txt` found one Pillow 13.0.0 advisory, CVE-2026-137940. The original app and both Docker API readiness endpoints returned HTTP 200; both project-specific five-service Docker stacks had all services healthy and host application ports bound to localhost. GitHub CI and security scans completed successfully for Checkpoints A–E; final F remote status must be recorded after push. Real PostgreSQL workflow/restore, local TLS, public-site and accessibility evidence are detailed in the Phase 7 checkpoint sections below. No live Gemini call, browser-isolation integration or public deployment is claimed.
+
+Final supply-chain correction: Node 20 was end of life. The frontend Docker build and CI now use Node 24 LTS; the rebuilt Docker frontend passed `npm ci`, TypeScript and a 65-module production build. The final Caddy runtime does not contain Node. No container image CVE scan was performed.
+
 Source checkout: clean `main`, commit `64bf024`. Tests used Python 3.12.3 and Node 24.21.0. Existing virtual environment was Python 3.12.3; D: already contained frontend dependencies and a built UI. PowerShell blocks the `npm.ps1` shim, so checks invoked `npm.cmd` directly.
 
 | Check | Actual result |

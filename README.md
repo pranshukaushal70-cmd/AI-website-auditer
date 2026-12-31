@@ -1,5 +1,9 @@
 # Brand AI-Readiness Audit - Agent Skill Marketplace
 
+## Phase 7 local platform status
+
+The current platform supports SQLite for lightweight local work and an isolated PostgreSQL/worker/scheduler Docker profile for integration tests. The original app is at `http://127.0.0.1:8001/`; the five-service test profile uses `http://127.0.0.1:18001/` and internal-CA `https://localhost:18443/`. See [Docker setup](docs/DOCKER.md), [Phase 7 verification](docs/PHASE7_CONTINUATION.md) and the [release checklist](docs/PHASE7_RELEASE_READINESS.md). The test profile is localhost-only. Browser rendering and public exposure remain disabled; this is not a deployment recipe. No Gemini key is required for deterministic recommendations. An optional `GEMINI_API_KEY_FILE` owner-only secret mount is also supported. A separate disposable Phase 7 workflow stack uses ports 18002/18444 and its own database.
+
 ## Phase 5 local SaaS workspace
 
 The current FastAPI/React application adds local accounts and owner-scoped audits to the existing marketplace engine. Start the backend with `cd backend; ..\.venv\Scripts\python.exe -m brand_platform --port 8001` after building the frontend with `cd frontend; npm.cmd run build`, then open `http://127.0.0.1:8001/`. The service is for loopback use; this is not a public deployment recipe.
