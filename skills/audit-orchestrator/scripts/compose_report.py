@@ -270,7 +270,9 @@ def parse_trust_findings(data, site_url):
     year_info = data.get("year_mentions", {})
     mentions = year_info.get("mentions", {})
     has_recent = year_info.get("has_future_or_current")
-    if mentions and not has_recent:
+    # Historical dates in body text are not proof of stale content. Require the
+    # separate, corroborated freshness check to warn before raising a finding.
+    if mentions and not has_recent and copyright_info.get("status") == "warning":
         findings.append({
             "title": "Stale activity signals in page text",
             "category": "trust",

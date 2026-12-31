@@ -1753,5 +1753,19 @@ class TestDirectCrawlerConnections(unittest.TestCase):
                                 for h in handlers), module.__name__)
 
 
+class TestPhase8ReportQuality(unittest.TestCase):
+    def test_historical_years_do_not_override_confirmed_freshness(self):
+        trust = {
+            "copyright": {"status": "pass", "evidence": "Recent activity detected (2026)."},
+            "year_mentions": {"mentions": {2018: 2}, "has_future_or_current": False,
+                              "evidence": "Mentions of years: 2018 (2x)."},
+        }
+        findings = compose_report.parse_trust_findings(trust, "https://example.com/")
+        self.assertFalse(any(f["title"] == "Stale activity signals in page text" for f in findings))
+        trust["copyright"]["status"] = "warning"
+        findings = compose_report.parse_trust_findings(trust, "https://example.com/")
+        self.assertTrue(any(f["title"] == "Stale activity signals in page text" for f in findings))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
