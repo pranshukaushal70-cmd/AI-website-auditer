@@ -1,5 +1,15 @@
 # Brand AI-Readiness Audit - Agent Skill Marketplace
 
+The local platform combines a bounded, robots-aware website audit engine with a FastAPI API, an authenticated React workspace, evidence-linked recommendations, reports, competitor comparisons and scheduled monitoring. PostgreSQL with separate worker/scheduler processes is available for isolated Docker use; SQLite remains the lightweight local option. Diagnostic scores describe observed website signals, not measured search rankings or AI citation probabilities. Public deployment and browser rendering remain disabled while critical release gates are open.
+
+Actual localhost Docker screenshots captured on 2027-01-01:
+
+| Desktop | Mobile |
+| --- | --- |
+| ![Desktop landing page](docs/screenshots/phase8-desktop-home.png) | ![Mobile landing page](docs/screenshots/phase8-mobile-home.png) |
+
+See the [Phase 8 continuation](docs/PHASE8_CONTINUATION.md), [release gates](docs/PRODUCTION_READINESS_CHECKLIST.md), [security and image scan](docs/PHASE8_IMAGE_SECURITY.md), and [Docker setup](docs/DOCKER.md) for current verification and limits.
+
 ## Phase 7 local platform status
 
 The current platform supports SQLite for lightweight local work and an isolated PostgreSQL/worker/scheduler Docker profile for integration tests. The original app is at `http://127.0.0.1:8001/`; the five-service test profile uses `http://127.0.0.1:18001/` and internal-CA `https://localhost:18443/`. See [Docker setup](docs/DOCKER.md), [Phase 7 verification](docs/PHASE7_CONTINUATION.md) and the [release checklist](docs/PHASE7_RELEASE_READINESS.md). The test profile is localhost-only. Browser rendering and public exposure remain disabled; this is not a deployment recipe. No Gemini key is required for deterministic recommendations. An optional `GEMINI_API_KEY_FILE` owner-only secret mount is also supported. A separate disposable Phase 7 workflow stack uses ports 18002/18444 and its own database.
@@ -210,7 +220,7 @@ Tests, evaluation method, results and scoring models: `docs/TESTING_AND_EVALUATI
 
 ## Setup (Windows PowerShell; use `source .venv/bin/activate` and `/` paths on macOS/Linux)
 
-Requirements: Python 3.12, Node 20+ (tested with 24.21). No API keys or paid services are needed.
+Requirements: Python 3.12 and Node 24 LTS (tested with 24.21). No API keys or paid services are needed.
 
 ```powershell
 python -m venv .venv

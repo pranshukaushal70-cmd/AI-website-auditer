@@ -4,12 +4,13 @@ from __future__ import annotations
 import argparse
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
 def verify(path: Path) -> None:
     path = path.resolve(strict=True)
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as conn:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("SQLite integrity check failed")
         if conn.execute("PRAGMA foreign_key_check").fetchone():
@@ -26,9 +27,10 @@ def backup(source: Path, destination: Path) -> None:
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
-        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src:
-            with sqlite3.connect(destination) as dst:
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src:
+            with closing(sqlite3.connect(destination)) as dst:
                 src.backup(dst)
+                dst.commit()
         verify(destination)
     except Exception:
         # Only the file created by this invocation may be removed on failure.
