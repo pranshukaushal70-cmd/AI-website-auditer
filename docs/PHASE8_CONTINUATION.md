@@ -44,6 +44,10 @@ The current release decision is **not production-ready**. `PHASE8_RELEASE_READIN
 
 Verified GitHub checkpoints before this documentation commit: A `03cc646373f6ed3e4cbb98991ceee34eee312860`, B/C `901adf3f8475d459343d2a40fc8a642813958074`, D `37c6b365b277295359acab6f0bd309a88431d670`, E `405a198f4046664b787275942c68daf94e408dd6`. Each local and remote `main` SHA matched after push. The final documentation commit and follow-up status commit are verified separately; no release-candidate tag is appropriate while critical gates remain open.
 
+## Verified Phase 8 documentation checkpoint
+
+Checkpoint F documentation commit `d4f53b026c5d75e95173e0ef50d37da6d40ff029` was pushed and matched `origin/main`. GitHub's hosted CI and security scans both completed successfully for that commit. The final release decision remains **not production-ready**; no release-candidate tag was created. This continuation update is the final Phase 8 status backup; its own commit SHA must be read from Git rather than embedded in itself.
+
 ## Remaining Phase 8 work
 
 Browser rendering remains disabled until a credential-free browser namespace and network/subresource controls pass malicious-fixture integration. Public ingress, client-aware abuse limits, encrypted scheduled/offsite backups, independent accessibility and security reviews, and live Gemini verification remain open. Continue with bounded local checks and preserve all existing databases and unrelated Docker resources.
