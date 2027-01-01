@@ -25,3 +25,14 @@ No account or resource was created. Provider terms can change; recheck them imme
 | [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) | Static documentation or portfolio only | None | GitHub prohibits using Pages as a free host for a SaaS business | Do not host the authenticated platform there |
 
 The feasible no-card **demonstration** today is localhost with the existing full stack while the laptop is running. A future reduced cloud prototype could separate static frontend, sleeping API and Neon PostgreSQL, but it would need an explicit product mode that tells users background audits and scheduled monitoring are unavailable when no worker/scheduler is online; no such mode is deployed now. The future production target remains an always-on API, bounded isolated workers, one scheduler, PostgreSQL, reviewed public TLS/edge abuse controls, external secret delivery and encrypted offsite recovery. Those require a funded or institutionally provided host and completed security gates. Never infer reliable monitoring from a sleeping free service.
+
+## Phase 9 profile distinction — 2027-01-02
+
+| Profile | Current verification | Permitted use and remaining gates |
+| --- | --- | --- |
+| A. Local development | Running loopback FastAPI/SQLite service completed a real one-page audit, Gemini enhancement, browser UI, exports, competitor comparison and manual monitoring on synthetic accounts | Owner-only local demonstration at `http://127.0.0.1:8001/`; no public exposure or availability guarantee |
+| B. Secure Docker demonstration | Phase 8 previously verified five healthy localhost services, local internal-CA HTTPS and worker firewall; Phase 9 Compose configuration validated API-only Gemini file secret | Re-run health, secret mount, image scans and real Gemini call when Docker Desktop's Linux engine becomes available; current daemon is stopped |
+| C. Reduced free-hosting demonstration | Research only; no account, deployment or reduced-mode implementation | A sleeping web service cannot promise continuous workers, scheduled monitoring, durable recovery or the full five-service feature set; reassess current free/card terms before proposing this separately |
+| D. Future production | Not verified | Requires reviewed public ingress and client IP chain, edge abuse controls, credential-free browser egress isolation or continued disabled rendering, resolved/triaged image advisories, encrypted scheduled offsite restore with key recovery, operational monitoring and authorized staged deployment |
+
+No deployment was performed in this checkpoint. Local HTTPS and worker recovery evidence from prior isolated Docker runs does not establish a public perimeter. The local encrypted SQLite drill does not establish PostgreSQL or offsite recovery. Keep the public release gate closed.

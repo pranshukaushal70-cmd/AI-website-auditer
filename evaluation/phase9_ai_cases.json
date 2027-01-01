@@ -1,0 +1,8 @@
+[
+  {"id": "valid-viewport", "expected_id": "technical.viewport_check", "accepted": true, "reason": "Actionable step for the cited deterministic check", "raw": {"check_id": "technical.viewport_check", "steps": ["Add a viewport meta tag to the page template."]}},
+  {"id": "valid-heading", "expected_id": "engagement.h1_audit", "accepted": true, "reason": "Actionable heading remediation", "raw": {"check_id": "engagement.h1_audit", "steps": ["Use one clear primary heading."]}},
+  {"id": "wrong-evidence-reference", "expected_id": "technical.viewport_check", "accepted": false, "reason": "Returned check ID is not the requested evidence", "raw": {"check_id": "technical.structured_data", "steps": ["Add a viewport meta tag."]}},
+  {"id": "unsupported-site-claim", "expected_id": "technical.viewport_check", "accepted": false, "reason": "Model asserts a site fact absent from its prompt", "raw": {"check_id": "technical.viewport_check", "steps": ["The site is missing a viewport tag."]}},
+  {"id": "unsupported-outcome", "expected_id": "technical.viewport_check", "accepted": false, "reason": "Model promises an unmeasured ranking outcome", "raw": {"check_id": "technical.viewport_check", "steps": ["This guarantees a ranking improvement."]}},
+  {"id": "invented-evidence-field", "expected_id": "technical.viewport_check", "accepted": false, "reason": "Response attempts to add an evidence field", "raw": {"check_id": "technical.viewport_check", "steps": ["Add a viewport meta tag."], "evidence_url": "https://unverified.example/"}}
+]

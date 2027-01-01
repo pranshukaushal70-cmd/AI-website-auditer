@@ -8,7 +8,7 @@ Actual localhost Docker screenshots captured on 2027-01-01:
 | --- | --- |
 | ![Desktop landing page](docs/screenshots/phase8-desktop-home.png) | ![Mobile landing page](docs/screenshots/phase8-mobile-home.png) |
 
-See the [Phase 8 continuation](docs/PHASE8_CONTINUATION.md), [current release gates](docs/PHASE8_RELEASE_READINESS.md), [security and image scan](docs/PHASE8_IMAGE_SECURITY.md), and [Docker setup](docs/DOCKER.md) for current verification and limits. The latest complete local regression passed 559 backend/engine/evaluation tests with two Windows skips and 42 frontend tests; see [testing](docs/PHASE8_FINAL_TESTING.md). Browser rendering and public deployment remain blocked.
+See the [Phase 9 continuation](docs/PHASE9_CONTINUATION.md), [current release gates](docs/PHASE8_RELEASE_READINESS.md), [security and image scan](docs/PHASE8_IMAGE_SECURITY.md), and [Docker setup](docs/DOCKER.md) for current verification and limits. The latest Phase 9 local regression passed 373 backend tests, 193 engine/evaluation tests and 43 frontend tests with two Windows-specific skips; see the [test report](docs/TEST_REPORT.md). Docker's Linux daemon is currently unavailable. Browser rendering and public deployment remain blocked.
 
 ## Phase 7 local platform status
 

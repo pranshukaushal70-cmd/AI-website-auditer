@@ -55,3 +55,14 @@ Scheduled invocation, PostgreSQL rotation, encryption, independent offsite trans
 ## Interruption recovery
 
 The default local runner marks active audits interrupted on process restart. Their stored reports and historical records remain available. In durable mode, queued audits persist and an external worker requeues expired running leases after a delay; the scheduler resumes monitoring from stored due times and notification state. Neither mode runs work while its required processes are stopped. Phase 6.5 force-killed a dedicated worker tree with a live fixture child; its expired lease was recovered and a replacement worker stored one report version. The isolated PostgreSQL restore above passed; production offsite and point-in-time recovery remain unverified.
+
+## Phase 9 optional encrypted SQLite copy — local drill
+
+`backend/brand_platform/backup_encrypted.py` supports an external, free [age](https://age-encryption.org/) command. Generate and retain an age private identity **outside the repository and backup host** under operator control. Use its public `age1...` recipient for the backup. The program creates a verified SQLite online copy in a protected temporary directory, encrypts it, checks the age header and publishes only a new `.age` destination. It never overwrites an existing file. Restore requires the private identity, decrypts into a temporary directory, verifies SQLite integrity and foreign keys, then writes a **new** destination file. It does not print age stderr or private key material. An interrupted operation cleans only its newly created temporary files. Protect the temporary disk: deletion is not a secure wipe on Windows.
+
+```text
+python -m brand_platform.backup_encrypted backup SOURCE_SQLITE3 NEW_BACKUP.age --recipient PUBLIC_AGE_RECIPIENT
+python -m brand_platform.backup_encrypted restore BACKUP.age NEW_RESTORED.sqlite3 --identity-file PRIVATE_IDENTITY_FILE
+```
+
+If age is not on `PATH`, pass `--age-executable PATH_TO_AGE`. A synthetic local drill used official age v1.4.0 after checking its published SHA-256. Its 226,987-byte ciphertext restored a schema-11 record exactly; tampering, a different private identity and existing destinations were rejected. These checks used **synthetic data only** and no external upload. Two new failure-boundary tests and the five existing backup/rotation tests passed. Existing `backup_rotation` still produces verified **plaintext** local snapshots and requires a dedicated directory; it is not an encrypted retention scheduler. No Brand backup Task Scheduler entry was found. PostgreSQL encryption, scheduled execution, key recovery, offsite transfer, independent restore and production RPO/RTO remain unverified. Do not use a repository or frontend secret for the age private identity.

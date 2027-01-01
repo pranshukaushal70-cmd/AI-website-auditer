@@ -53,6 +53,9 @@ jobs:
       - run: python -m ruff check backend evaluation
       - run: python -m pytest -q -p no:cacheprovider
         working-directory: backend
+      - name: Selected AI output labels
+        run: python -m pytest -q -p no:cacheprovider ../evaluation/test_phase9_ai_quality.py
+        working-directory: backend
 
   frontend:
     name: frontend typecheck + tests + build

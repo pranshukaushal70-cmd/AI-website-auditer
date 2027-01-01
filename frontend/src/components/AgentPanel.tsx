@@ -24,6 +24,7 @@ export function AgentPanel({ auditId }: { auditId: string }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [feedback, setFeedback] = useState("");
+  const latestAssistant = [...messages].reverse().find((message) => message.role === "assistant");
 
   useEffect(() => {
     let live = true;
@@ -104,7 +105,7 @@ export function AgentPanel({ auditId }: { auditId: string }) {
       </div>
     </>}
     <div className="panel assistant-panel" aria-labelledby="assistant-heading"><div className="panel-title"><div><div className="eyebrow">ASK YOUR REPORT</div><h3 id="assistant-heading">Audit assistant</h3></div>
-      <span className="badge badge-info">Deterministic · evidence-grounded</span></div>
+      <span className="badge badge-info">{latestAssistant?.provider === "gemini" ? "Gemini-assisted" : "Deterministic"} · evidence-grounded</span></div>
       <p className="small muted">Conversation history is saved under this audit in your workspace. Responses cite check IDs from this report.</p>
       <div className="chat-suggestions" aria-label="Suggested questions">{suggestions.map((prompt) => <button key={prompt} type="button" onClick={() => void askQuestion(prompt)} disabled={asking}>{prompt}</button>)}</div>
       <div className="chat-transcript" role="log" aria-label="Audit conversation" aria-live="polite">

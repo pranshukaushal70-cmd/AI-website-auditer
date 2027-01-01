@@ -1,5 +1,29 @@
 # Test report — 2026-12-27
 
+## Phase 9B local verification — 2027-01-02
+
+The canonical `main` checkout began clean at `2ddcea24560501e2bb3302b04133ef70a4f88cf3`. The root `.env` was ignored and untracked. Docker Desktop was installed, but the Linux daemon pipe was unavailable; starting its Windows service was denied. The five-service Compose configuration parsed successfully. Current Docker health, image-layer secret inspection, container vulnerability rescans, PostgreSQL restore, and Docker memory use remain unverified. No existing container, volume, or database was removed.
+
+An isolated localhost SQLite application completed a real one-page `https://example.com` audit in **16.41 s**: **31 checks, 8 recommendations, 10 failed checks**. One newly generated `gemini-3.5-flash-lite` recommendation enhancement used **64 input and 63 output tokens**. The audit assistant reused that response from cache, retained Gemini provider attribution in saved history, and cited valid checks. JSON and PDF exports returned HTTP 200. A second tenant received HTTP 404 for the audit. Competitor comparison JSON/CSV/PDF, historical timeline, and manual watchlist audit completed with synthetic local accounts. The browser showed the Gemini recommendation source and, after the UI fix, the saved assistant provider; a later zero-token enhancement was explicitly a cache hit. Phase 9B added **one live generation request**, bringing the documented Phase 9 total to **one model-list request and three successful generation requests**. Tests otherwise used mocked providers.
+
+| Sequential check | Result |
+|---|---|
+| Backend `pytest backend/tests -q` | **373 passed, 2 skipped** in 230.46 s; one Starlette deprecation warning |
+| Engine and evaluation `pytest tests evaluation -q` | **193 passed** in 122.82 s |
+| Frontend Vitest, maximum two workers | **43 passed** in 5 files, 29.10 s |
+| TypeScript and production Vite build | Passed; 64 modules; JS 207.70 kB / 67.97 kB gzip, CSS 41.16 kB / 9.85 kB gzip |
+| Scoped Ruff and `git diff --check` | Passed |
+| Marketplace verifier | All verification suites passed |
+| Frozen v1 and v3 evaluation | Reproduced micro F1 0.92 / 103 labels and 1.00 / 12 labels respectively |
+| Fresh full `npm audit` | Zero findings, including development dependencies |
+| Fresh `pip-audit -r backend/requirements.txt` | One unresolved Pillow 13.0.0 finding, CVE-2026-137940, no listed fixed release |
+| Controlled browser and SSRF suite | 109 passed; browser rendering remains disabled in the release path |
+| Labelled synthetic AI quality cases | 2 accepted, 4 rejected; fixture validation, not a general model-quality metric |
+
+The local encrypted-backup drill restored a synthetic SQLite database to an isolated destination with the original record intact; wrong identity, tampered ciphertext, and overwrite attempts failed. No scheduled backup task was found. Fifteen desktop/mobile browser-route scans had zero axe WCAG 2.0/2.1 A/AA violations, zero page errors and zero horizontal overflow. Human screen-reader, focus and contrast review remains. Local API readiness latency over 50 sequential requests: p50 **6.8 ms**, p95 **9.33 ms**, maximum **15.21 ms**. Its process working set was **75.46 MiB**. Host RAM was 7.88 GiB total with about 1.27 GiB free; D: had 57.07 GiB free. These are local measurements, not Docker or production load results.
+
+Historical reports follow.
+
 ## Current Phase 8 verification — 2027-01-01
 
 Full backend pytest: **367 passed, two Windows-specific skips**, one deprecation warning. Separate nonoverlapping engine/evaluation suites: **192 passed**. Combined **559 passed, two skipped**. Frontend Vitest: **42 passed** after limiting workers to two and rerunning sequentially; an earlier concurrent test/build attempt exhausted host memory. TypeScript, 64-module Vite production build, scoped Ruff, marketplace verifier and frozen evaluation reproduction passed. Actual Docker: five rebuilt Phase 7 services healthy; local authenticated two-user audit completed and cross-tenant read returned 404; rebuilt firewalled worker's one-page Rust rerun completed without the earlier stale-activity false positive. These are real infrastructure/site checks where stated. Controlled provider, DNS and browser-source tests must not be read as a live Gemini or isolated browser verification. See `PHASE8_FINAL_TESTING.md` for details and limitations. Historical reports follow.

@@ -32,4 +32,5 @@ test("assistant labels a validated Gemini suggestion by its actual provider", as
   await screen.findByText("1/1 agents complete");
   await userEvent.click(screen.getByRole("button", { name: "Which issues should I fix first?" }));
   expect(await screen.findByText("ASTRA / GEMINI")).toBeInTheDocument();
+  expect(screen.getByText("Gemini-assisted · evidence-grounded")).toBeInTheDocument();
 });
