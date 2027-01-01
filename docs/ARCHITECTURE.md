@@ -1,5 +1,11 @@
 # Architecture — verified source map
 
+## Current Phase 8 operating modes
+
+Lightweight loopback development uses FastAPI, the React build and SQLite. The full localhost Compose profile has Caddy, FastAPI, PostgreSQL 17, a bounded database-backed worker and a scheduler. Caddy and API communicate over a permission-restricted Unix socket on separate networks; the worker has a container egress firewall and still validates crawl destinations. Jobs use leases and idempotent recovery, so interrupted work can be attempted again. Browser rendering remains off because there is no credential-free browser namespace with verified subresource controls. The historical component table and flow below describe the original lightweight mode; `PHASE6_CONTINUATION.md`, `PHASE7_CONTINUATION.md` and `PHASE8_CONTINUATION.md` describe subsequent infrastructure.
+
+No public ingress exists in this architecture. A future limited-resource prototype would need an explicit reduced feature mode; a sleeping API cannot provide continuous workers or scheduled monitoring.
+
 ## Components
 
 | Layer | Implementation | Role |

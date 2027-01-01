@@ -1,5 +1,7 @@
 # Phase 6.5 production release gates
 
+**Current checklist:** [Phase 8 release readiness](PHASE8_RELEASE_READINESS.md). The historical gate table below records the Phase 6.5 state and later notes; do not use it alone for a current release decision.
+
 Status as of 2026-12-29. This is evidence from isolated tests, not permission to deploy publicly.
 
 | Gate | Evidence | Status |

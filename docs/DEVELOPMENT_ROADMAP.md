@@ -1,5 +1,13 @@
 # Development roadmap — proposed work
 
+## Phase 9 candidate sequence — after Phase 8, no deployment authorized
+
+1. Build and adversarially test a credential-free browser service with its own deny-by-default network namespace, redirect/DNS/subresource validation and strict resource limits. Keep rendering disabled until the gate passes.
+2. Resolve or formally assess the reported API, worker, frontend and PostgreSQL image advisories through pinned base-image and dependency updates, compatibility tests and rescans.
+3. Verify a public-ready edge configuration in an isolated environment: trusted proxy/client IP, TLS certificates, host/CORS/CSRF/cookie behavior, rate limiting and independent perimeter assessment.
+4. Add encrypted scheduled backups and separately authorized offsite restores; measure recovery under representative data sizes and failures. Complete human accessibility review and independent real-site labels.
+5. If a no-card host is selected, design an explicit reduced prototype mode and tell users when background processing and monitoring are unavailable. Any public deployment requires separate authorization after release gates close.
+
 ## Phase 8 recommended sequence — 2026-12-30
 
 First close the critical browser subresource and public ingress release gates with an independent network-boundary review; retain disabled rendering if isolation fails. Then implement scheduled encrypted offsite backup and restoration, client-aware edge limits, secret rotation, production TLS/host configuration, and target-environment crash/recovery drills. Resolve or review the Pillow/development-tool advisories, obtain human accessibility and real-site finding labels, and optionally test Gemini with an operator-provided key. Only after the gates pass, prepare a canary and rollback plan for an explicitly authorized prototype. `PHASE8_DEPLOYMENT_PLAN.md` compares current no-card free prototype options; none is verified as a reliable always-on production host for this five-service architecture. No deployment was performed in Phase 7.

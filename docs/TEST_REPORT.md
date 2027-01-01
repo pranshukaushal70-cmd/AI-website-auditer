@@ -1,5 +1,9 @@
 # Test report — 2026-12-27
 
+## Current Phase 8 verification — 2027-01-01
+
+Full backend pytest: **367 passed, two Windows-specific skips**, one deprecation warning. Separate nonoverlapping engine/evaluation suites: **192 passed**. Combined **559 passed, two skipped**. Frontend Vitest: **42 passed** after limiting workers to two and rerunning sequentially; an earlier concurrent test/build attempt exhausted host memory. TypeScript, 64-module Vite production build, scoped Ruff, marketplace verifier and frozen evaluation reproduction passed. Actual Docker: five rebuilt Phase 7 services healthy; local authenticated two-user audit completed and cross-tenant read returned 404; rebuilt firewalled worker's one-page Rust rerun completed without the earlier stale-activity false positive. These are real infrastructure/site checks where stated. Controlled provider, DNS and browser-source tests must not be read as a live Gemini or isolated browser verification. See `PHASE8_FINAL_TESTING.md` for details and limitations. Historical reports follow.
+
 ## Phase 7 final regression — 2026-12-31
 
 Nonoverlapping local suites: backend pytest 365 passed, 2 skipped, 1 Starlette test-client deprecation warning (159.00 s); engine rubric 48, polish 20, engine fixes 104, Phase 2 signals 7; evaluation tests 10 plus Phase 2 evaluation 2. Total **556 passed, 2 skipped**. The skips were unavailable Windows symlink privilege and POSIX secret-file mode review on Windows; the owner-only mode check passed in the Linux API container. Marketplace verification passed, including its own repeated fixture suites. Frozen v1 detector evaluation reproduced micro F1 0.92 over 103 labels; additive v3 reproduced 1.00 over 12 selected labels. Frontend Vitest 42 passed with existing React `act(...)` warnings; TypeScript and 65-module Vite production build passed. `ruff check backend evaluation` passed.

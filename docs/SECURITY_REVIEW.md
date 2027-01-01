@@ -1,5 +1,9 @@
 # Security review — 2026-12-27
 
+## Phase 8 current release boundary — 2027-01-01
+
+Local host, origin, CSP, cookie and forwarded-scheme probes passed in the isolated TLS stack; 114 focused security tests passed. The crawler's Docker firewall and URL/DNS/redirect validation protect tested destinations. A separate credential-free browser namespace and subresource policy are absent, so rendering remains disabled. Public proxy/client-IP integrity, external TLS/secret rotation and independent perimeter testing remain open. The full npm audit is now zero, while pip-audit still reports the unfixed Pillow advisory. Trivy found substantial base-image findings, including one critical PostgreSQL Go-binary finding; see `PHASE8_IMAGE_SECURITY.md`. No credential was committed and no public service was exposed. These controls and gaps do not justify a production-ready claim.
+
 ## Confirmed controls
 
 Source inspection and the passing backend suite confirm local-only binding/Host checks, JSON body and size limits, Origin/Fetch Metadata checks, bounded jobs, child-process environment minimization, robots fail-closed behavior, same-site redirect checks, URL/DNS/private-IP validation and connect-time DNS filtering. Platform browser rendering is disabled. `.gitignore` excludes env files, private keys, databases, virtual environments, frontend dependencies and generated output. A targeted source search found references to test credentials and credential-handling code, but no apparent live secret; this was not a full secret-history scan.

@@ -1,5 +1,7 @@
 # API Reference
 
+Phase 8's rebuilt localhost stack served the documented `/api/live` and `/api/ready` endpoints and completed a two-user authenticated audit, including cross-tenant 404. The versioned OpenAPI schema remains the authoritative route and request-body reference. For local use, open `http://127.0.0.1:8001/api/openapi.json` (lightweight mode) or `http://127.0.0.1:18002/api/openapi.json` (isolated Docker test stack). These are loopback-only URLs; no public API is deployed.
+
 Base path `/api`. JSON in and out. OpenAPI schema: `/api/openapi.json`. There is no interactive docs page: `/api/docs`
 was removed in security phase 7 (M3A) because FastAPI's Swagger UI loads an unpinned script from a CDN onto the API's
 origin. Load the schema into any OpenAPI viewer you trust, or read it with `curl -s localhost:8000/api/openapi.json`.

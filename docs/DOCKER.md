@@ -1,5 +1,9 @@
 # Phase 6.5 isolated Docker stack
 
+## Phase 8 local status
+
+Both five-service project stacks remain localhost-only. The Phase 7 test stack was rebuilt from current source with its existing PostgreSQL volume preserved; all five services became healthy and an authenticated bounded audit completed. The worker retains its Docker egress firewall and browser rendering remains disabled. Phase 8 image scans found unresolved API, worker, frontend and PostgreSQL advisories, so this Compose file is an integration profile, not a production deployment. See `PHASE8_IMAGE_SECURITY.md` and `PHASE8_RELEASE_READINESS.md`. Never use `down -v` on these data-bearing projects.
+
 `compose.phase65.yml` is a localhost integration profile, not a public deployment. It creates a dedicated PostgreSQL 17 database, API, database-backed worker, scheduler and static Caddy frontend. The frontend publishes only `127.0.0.1:18001` (HTTP) and `127.0.0.1:18443` (local HTTPS). Caddy and the API use separate Docker networks and share only a named Unix socket volume. A nonroot relay inside the API container connects that socket to API loopback; the existing application exposure guard still sees a loopback client. SQLite remains the default outside this profile.
 
 Create a private environment file under ignored `backend/var/phase65/stack.env` containing `BRAND_AI_PHASE65_DB_PASSWORD=<random dedicated password>`. Run `docker compose --env-file backend/var/phase65/stack.env -f compose.phase65.yml build` and then `docker compose --env-file backend/var/phase65/stack.env -f compose.phase65.yml up -d --no-build`. Check `docker compose --env-file backend/var/phase65/stack.env -f compose.phase65.yml ps --all` and `http://127.0.0.1:18001/api/ready`. Stop only this stack with the same Compose arguments followed by `stop`; preserve its volumes for data recovery. Never run `down -v` or global Docker cleanup on a shared machine.

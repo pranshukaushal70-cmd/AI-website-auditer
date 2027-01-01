@@ -38,6 +38,12 @@ The Phase 7 test stack was rebuilt from current source without deleting its Post
 
 Full backend pytest: 367 passed, two Windows-specific skips and one deprecation warning. Nonoverlapping engine/evaluation suites: 192 passed. Combined: **559 passed, two skipped**. Scoped Ruff, marketplace verifier and frozen evaluation reproduction passed. Running Vitest and Vite concurrently first exceeded host memory. Limiting Vitest to two workers and running checks sequentially yielded **42 frontend tests passed**, TypeScript passed and the 64-module production build passed. See `PHASE8_FINAL_TESTING.md`. This check did not turn the disabled browser, public ingress or offsite backup into verified services.
 
+## Checkpoint F — release documentation and deployment feasibility
+
+The current release decision is **not production-ready**. `PHASE8_RELEASE_READINESS.md` records each gate and actual evidence; `PHASE8_FINAL_TESTING.md` distinguishes the Phase 8 rebuilt-stack smoke from the broader Phase 7 workflow. The README, project status, roadmap, test and security reports, architecture, Docker, Gemini and API documentation now point to the current state. The official-source free-host comparison is in `PHASE8_DEPLOYMENT_PLAN.md`: localhost remains the only verified full-feature no-card demonstration; a sleeping free web tier with Neon would need an explicitly reduced workflow and is not deployed. No account, tunnel, card, paid service or public port was created.
+
+Verified GitHub checkpoints before this documentation commit: A `03cc646373f6ed3e4cbb98991ceee34eee312860`, B/C `901adf3f8475d459343d2a40fc8a642813958074`, D `37c6b365b277295359acab6f0bd309a88431d670`, E `405a198f4046664b787275942c68daf94e408dd6`. Each local and remote `main` SHA matched after push. The final documentation commit and follow-up status commit are verified separately; no release-candidate tag is appropriate while critical gates remain open.
+
 ## Remaining Phase 8 work
 
 Browser rendering remains disabled until a credential-free browser namespace and network/subresource controls pass malicious-fixture integration. Public ingress, client-aware abuse limits, encrypted scheduled/offsite backups, independent accessibility and security reviews, and live Gemini verification remain open. Continue with bounded local checks and preserve all existing databases and unrelated Docker resources.
