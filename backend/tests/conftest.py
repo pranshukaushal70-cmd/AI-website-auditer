@@ -19,6 +19,12 @@ from brand_platform.config import Settings  # noqa: E402
 from brand_platform.main import create_app  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def prevent_live_gemini_in_tests(monkeypatch, tmp_path):
+    """Routine regressions never read the developer's root .env or call Gemini."""
+    monkeypatch.setenv("BRAND_PLATFORM_LOCAL_ENV_FILE", str(tmp_path / "absent-gemini-env"))
+
+
 class FixtureSite:
     """A small multi-page site whose defects can be switched off to simulate remediation."""
 

@@ -12,7 +12,7 @@ const agentLabels: Record<string, string> = {
   recommendation: "Recommendations", report_composer: "Report composer",
 };
 const suggestions = ["Why is my score low?", "Which issues should I fix first?", "How can I improve GEO readiness?", "Why was a check unavailable?"];
-type Message = { role: "user" | "assistant"; content: string; citations?: string[] };
+type Message = { role: "user" | "assistant"; content: string; citations?: string[]; provider?: string };
 
 export function AgentPanel({ auditId }: { auditId: string }) {
   const [analysis, setAnalysis] = useState<AgentAnalysis | null>(null);
@@ -49,7 +49,7 @@ export function AgentPanel({ auditId }: { auditId: string }) {
     setMessages((current) => [...current, { role: "user", content: trimmed }]);
     try {
       const answer: AssistantAnswer = await api.askAssistant(auditId, trimmed);
-      setMessages((current) => [...current, { role: "assistant", content: answer.answer, citations: answer.citations }]);
+      setMessages((current) => [...current, { role: "assistant", content: answer.answer, citations: answer.citations, provider: answer.provider }]);
     } catch (err) { setError((err as Error).message); }
     finally { setAsking(false); }
   }
@@ -111,7 +111,7 @@ export function AgentPanel({ auditId }: { auditId: string }) {
         {messages.length === 0 && <div className="chat-empty">Ask about a score, an unavailable check or what to fix first.</div>}
         {messages.map((message, index) => <div className={`chat-message chat-${message.role}`} key={index}>
           <div className="chat-avatar" aria-hidden="true">{message.role === "assistant" ? "✦" : "U"}</div><div className="chat-bubble">
-            <div className="chat-label">{message.role === "assistant" ? "ASTRA / DETERMINISTIC" : "YOU"}</div><SafeMarkdown text={message.content} />
+            <div className="chat-label">{message.role === "assistant" ? `ASTRA / ${message.provider === "gemini" ? "GEMINI" : message.provider === "deterministic" ? "DETERMINISTIC" : "EVIDENCE-GROUNDED"}` : "YOU"}</div><SafeMarkdown text={message.content} />
             {message.citations && <div className="chat-citations">Evidence: {message.citations.length ? message.citations.map((id) => <a key={id} href={`#check-${id}`}>{id}</a>) : "none in this report"}</div>}
             {message.role === "assistant" && <button type="button" className="copy-response" onClick={() => void copy(message.content)}>Copy response</button>}
           </div></div>)}

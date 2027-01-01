@@ -1,0 +1,13 @@
+# Phase 9 live Gemini checkpoint — 2027-01-02
+
+The canonical D: repository was clean on `main`, tracking the expected GitHub remote. The root `.env` was Git-ignored and untracked; its key value was never printed. The backend now reads only the Gemini key from that file for local use. The localhost Compose API receives it as a file-backed secret, with no key in the image or Compose environment. Compose configuration validation passed. The Docker daemon and previous localhost API were unavailable, so a running container and browser UI could not be inspected.
+
+A credentialed `models.list` returned `gemini-3.5-flash-lite` with `generateContent` support. One synthetic JSON probe returned a validated check ID and three bounded steps (61 input, 69 output tokens). A one-page public `example.com` audit completed with 31 checks: 13 passed, 10 failed, five unavailable, three inconclusive. Eight deterministic evidence-backed recommendations were produced. In an isolated in-process API using that report, one real Gemini call enhanced the leading recommendation (64 input, 68 output tokens); the assistant reused the result and returned a valid stored check citation. Recommendation, enhancement, assistant, JSON, and PDF endpoints all returned HTTP 200. JSON/PDF remained consistent with the deterministic baseline. Total external Gemini use: one model-list request and two successful generation requests.
+
+The first public crawl failed closed because this Windows Python installation did not have a usable default TLS CA path. Repeating with the installed `certifi` CA bundle completed without bypassing TLS validation. No paid services or resources were created.
+
+The normal audit engine still owns all factual findings. Gemini receives only a fixed check ID and remediation sentence; crawled text, user questions, tenant data, and evidence are excluded. Invalid JSON/check IDs, provider failures, and rate limits fall back to deterministic advice. The provider uses a small process cache, bounded output and retries. Routine regression tests are mocked and exclude the root `.env`.
+
+The same isolated API smoke was repeated with the LLM request cap set to zero: recommendation enhancement and assistant both reported deterministic fallback, retained valid citations, and made no additional Gemini request. JSON and PDF still returned 200.
+
+Remaining work: run and inspect the Docker secret mount and frontend provider display when the daemon is available; complete a browser-based local workflow; confirm the active project quota in AI Studio; continue the broader Phase 9 release checks. This checkpoint is not a deployment approval.

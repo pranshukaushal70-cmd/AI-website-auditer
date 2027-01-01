@@ -34,6 +34,8 @@ services:
       BRAND_PLATFORM_DATA_DIR: /data
       BRAND_PLATFORM_OFFLINE_CORROBORATION: "1"
       BRAND_PLATFORM_MAX_CONCURRENT_JOBS: "1"
+      BRAND_PLATFORM_LOCAL_ENV_FILE: /run/secrets/gemini_local_env
+    secrets: [gemini_local_env]
     volumes:
       - appdata:/data
       - apisocket:/run/brand
@@ -134,3 +136,7 @@ volumes:
   apisocket:
   caddydata:
   caddyconfig:
+
+secrets:
+  gemini_local_env:
+    file: .env

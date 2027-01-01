@@ -426,6 +426,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not db(request).allow_rate_limit("assistant", request.client.host if request.client else "unknown", 20, 600):
             raise ApiError(429, "rate_limited", "Too many assistant questions from this address.")
         answer = agents.answer_question(load_report(request, audit), audit["url"], body.question)
+        if answer["citations"] and "unavailable" not in body.question.lower() and "skipped" not in body.question.lower():
+            analysis = agents.MasterOrchestratorAgent().run(load_report(request, audit), audit["url"])
+            chosen = next((rec for rec in analysis["recommendations"] if rec["check_id"] == answer["citations"][0]), None)
+            if chosen is not None:
+                enhanced = llm.enhance([chosen], max_requests=1)
+                if enhanced["provider"] == "gemini" and enhanced["recommendations"][0].get("ai_generated_steps"):
+                    answer["answer"] += " AI implementation suggestion: " + enhanced["recommendations"][0]["implementation_steps"][0]
+                    answer["provider"] = "gemini"
+                else:
+                    answer["provider"] = "deterministic"
+        answer.setdefault("provider", "deterministic")
         if settings.auth_required:
             db(request).append_conversation(audit_id, audit["owner_id"], body.question, answer)
         return answer

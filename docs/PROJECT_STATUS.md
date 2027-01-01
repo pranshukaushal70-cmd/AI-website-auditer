@@ -94,3 +94,7 @@ An isolated PostgreSQL 17 Docker container on localhost port 55432 reached schem
 ## Phase 6.5 isolated stack update - 2026-12-29
 
 The dedicated five-service Docker stack built and started. PostgreSQL, API, worker, scheduler and frontend health probes passed; all persisted user/audit/report/job rows survived service restart. The unprivileged worker firewall denied tested internal and metadata addresses and allowed public HTTPS and PostgreSQL. A bounded example.com audit through the localhost frontend/API/worker path completed with robots evidence, 12 findings, eight deterministic recommendations and cross-tenant 404. Browser rendering and public access stay disabled. This is a localhost integration profile, not production deployment. See DOCKER.md and PRODUCTION_READINESS_CHECKLIST.md.
+
+## Phase 9 live Gemini checkpoint — 2027-01-02
+
+Live Gemini connectivity is verified on the free-tier-listed `gemini-3.5-flash-lite`: one model-list call and two successful structured generation calls. The second enhanced a recommendation from a completed, bounded public `example.com` audit; the in-process API assistant reused it with a valid evidence citation. The backend reads the ignored local `.env`; the Compose API has a file-backed secret mount. Docker runtime and browser UI verification remain open because the daemon and previous localhost service were unavailable. Backend and engine/evaluation suites passed 370 and 192 tests respectively (two backend Windows skips); frontend passed 43 tests, TypeScript and production build. See `PHASE9_CONTINUATION.md`.

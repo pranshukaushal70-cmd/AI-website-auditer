@@ -70,6 +70,7 @@ def test_structured_output_validation():
     assert llm._parse('{"check_id":"technical.viewport_check","steps":["Add viewport tag."]}',
                       "technical.viewport_check").response.steps == ["Add viewport tag."]
     for raw in ('not json', '{"check_id":"other","steps":["X"]}',
-                '{"check_id":"technical.viewport_check","steps":[],"extra":1}'):
+                '{"check_id":"technical.viewport_check","steps":[],"extra":1}',
+                '{"check_id":"technical.viewport_check","steps":["The site is missing a viewport tag."]}'):
         with pytest.raises(ValueError):
             llm._parse(raw, "technical.viewport_check")

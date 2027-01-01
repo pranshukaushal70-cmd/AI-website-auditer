@@ -161,7 +161,7 @@ export interface AgentAnalysis {
   evidence_note: string; token_usage?: { input: number; output: number };
 }
 
-export interface AssistantAnswer { answer: string; citations: string[] }
+export interface AssistantAnswer { answer: string; citations: string[]; provider?: string }
 
 export interface CompareItem {
   fingerprint: string;

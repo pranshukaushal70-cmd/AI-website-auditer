@@ -571,7 +571,9 @@ class Database:
 
     def append_conversation(self, audit_id: str, owner_id: str, question: str, answer: dict) -> None:
         with self.transaction() as conn:
-            for role, content, citations in (("user", question, []), ("assistant", answer["answer"], answer["citations"])):
+            for role, content, citations in (("user", question, []),
+                                             ("assistant", answer["answer"], {"ids": answer["citations"],
+                                                                               "provider": answer.get("provider", "deterministic")})):
                 stamp = datetime.now(UTC).isoformat(timespec="microseconds") if self.postgres else utc_now()
                 conn.execute("INSERT INTO conversation_messages VALUES (?, ?, ?, ?, ?, ?, ?)",
                              (uuid.uuid4().hex, audit_id, owner_id, role, content, json.dumps(citations), stamp))
@@ -581,8 +583,14 @@ class Database:
             order_key = "created_at DESC, id DESC" if self.postgres else "rowid DESC"
             rows = conn.execute("SELECT id, role, content, citations_json, created_at FROM conversation_messages "
                                 f"WHERE audit_id = ? AND owner_id = ? ORDER BY {order_key} LIMIT ?", (audit_id, owner_id, limit)).fetchall()
-        return [dict(id=r["id"], role=r["role"], content=r["content"], citations=json.loads(r["citations_json"]),
-                     created_at=r["created_at"]) for r in reversed(rows)]
+        items = []
+        for row in reversed(rows):
+            metadata = json.loads(row["citations_json"])
+            items.append(dict(id=row["id"], role=row["role"], content=row["content"],
+                              citations=metadata.get("ids", []) if isinstance(metadata, dict) else metadata,
+                              provider=metadata.get("provider") if isinstance(metadata, dict) else None,
+                              created_at=row["created_at"]))
+        return items
 
     # --- monitoring --------------------------------------------------------------------------
 

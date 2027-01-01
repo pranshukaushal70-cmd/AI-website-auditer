@@ -8,12 +8,15 @@ import re
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .config import read_secret
+from .config import REPO_ROOT, read_secret
 
 
 class StepResponse(BaseModel):
@@ -29,6 +32,11 @@ class ModelResult:
     output_tokens: int
 
 
+# Only trusted check IDs and fixed remediation text enter this bounded process cache.
+_CACHE: OrderedDict[tuple[str, str, str, str], ModelResult] = OrderedDict()
+_CACHE_LIMIT = 128
+
+
 class LLMProvider(Protocol):
     name: str
 
@@ -41,7 +49,9 @@ def _parse(raw: str, expected_id: str, input_tokens: int = 0, output_tokens: int
     except (ValidationError, ValueError) as exc:
         raise ValueError("Model returned invalid structured JSON") from exc
     if parsed.check_id != expected_id or any(len(step) > 350 or not step.strip() or
-        re.search(r"guarantee|ranking (gain|improvement)|citation probability", step, re.I) for step in parsed.steps):
+        re.search(r"guarantee|ranking (gain|improvement)|citation probability|"
+                  r"\b(?:the site|the page|this audit) (?:has|is|lacks|shows|currently)\b", step, re.I)
+        for step in parsed.steps):
         raise ValueError("Model response failed bounded evidence validation")
     return ModelResult(parsed, max(0, input_tokens), max(0, output_tokens))
 
@@ -82,13 +92,21 @@ class GeminiProvider:
         # Fixed Google host and model path; environment input cannot change the host.
         if not self.model.replace("-", "").replace(".", "").isalnum():
             raise ValueError("Invalid Gemini model name")
+        cache_key = (sha256(self.key.encode()).hexdigest(), self.model, check_id, deterministic_fix)
+        if cache_key in _CACHE:
+            _CACHE.move_to_end(cache_key)
+            return ModelResult(_CACHE[cache_key].response, 0, 0)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = _post(url, {"contents": [{"parts": [{"text": _prompt(check_id, deterministic_fix)}]}],
                            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 256}},
                      self.timeout, {"x-goog-api-key": self.key})
         raw = body["candidates"][0]["content"]["parts"][0]["text"]
         usage = body.get("usageMetadata", {})
-        return _parse(raw, check_id, usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0))
+        result = _parse(raw, check_id, usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0))
+        _CACHE[cache_key] = result
+        if len(_CACHE) > _CACHE_LIMIT:
+            _CACHE.popitem(last=False)
+        return result
 
 
 class OllamaProvider:
@@ -104,15 +122,37 @@ class OllamaProvider:
         return _parse(body["response"], check_id, body.get("prompt_eval_count", 0), body.get("eval_count", 0))
 
 
+def _local_gemini_key() -> str | None:
+    """Load only the Gemini key from the ignored local env file or Docker secret mount."""
+    if os.environ.get("BRAND_PLATFORM_ENV") == "production":
+        return None
+    filename = os.environ.get("BRAND_PLATFORM_LOCAL_ENV_FILE")
+    path = Path(filename) if filename else REPO_ROOT / ".env"
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 16_384:
+            return None
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return None
+    for line in lines:
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == "GEMINI_API_KEY":
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            return value if 0 < len(value) <= 4096 and "\n" not in value and "\r" not in value else None
+    return None
+
+
 def configured_provider() -> LLMProvider | None:
-    key = read_secret("GEMINI_API_KEY")
+    key = read_secret("GEMINI_API_KEY") or _local_gemini_key()
     if key:
         return GeminiProvider(key, os.environ.get("BRAND_PLATFORM_GEMINI_MODEL", "gemini-3.5-flash-lite"))
     model = os.environ.get("BRAND_PLATFORM_OLLAMA_MODEL")
     return OllamaProvider(model) if model else None
 
 
-def enhance(recommendations: list[dict], provider: LLMProvider | None = None) -> dict:
+def enhance(recommendations: list[dict], provider: LLMProvider | None = None, max_requests: int | None = None) -> dict:
     provider = provider if provider is not None else configured_provider()
     result = {"provider": "deterministic", "status": "fallback", "token_usage": {"input": 0, "output": 0},
               "recommendations": recommendations}
@@ -122,6 +162,8 @@ def enhance(recommendations: list[dict], provider: LLMProvider | None = None) ->
         cap = min(5, max(0, int(os.environ.get("BRAND_PLATFORM_LLM_MAX_REQUESTS", "3"))))
     except ValueError:
         cap = 0
+    if max_requests is not None:
+        cap = min(cap, max(0, max_requests))
     if cap == 0:
         return result
     updated = [dict(r) for r in recommendations]
