@@ -16,3 +16,17 @@ The API image's OS result had zero `FixedVersion` values in this Trivy feed; the
 Additional local scans of the **rebuilt Phase 7 stack** used the same Trivy version and cached database. The API image reported 255 Debian plus four Python findings (zero critical, 55 high); the worker reported 259 Debian plus four Python (zero critical, 55 high). The existing `postgres:17-alpine` image reported 92 Alpine plus 67 Go-binary findings (**one critical**, 73 high). All 159 PostgreSQL matches named fix versions in this feed; upgrades require a controlled compatibility and restore test. The worker's four additional Debian findings compared with the API are image-content differences, not proof of worker-only exploitability. The raw JSON files `api-final.json`, `worker-final.json` and `postgres-final.json` are ignored D-drive artifacts. No finding was suppressed.
 
 Next steps: inspect advisory provenance and fixed versions, test refreshed immutable base digests and PostgreSQL compatibility, check whether setuptools findings originate from build attestation rather than the final filesystem, and rescan the scheduler and actual frontend image before any release. Preserve the raw scan reports for local review; they are generated data and are not committed. **The image-security release gate is open.**
+
+## Fresh recovered-Docker scans — 2027-01-02
+
+Official Trivy 0.77.0 Windows binary was checksum-verified against its GitHub release asset and downloaded to ignored D-drive storage. A refreshed vulnerability database scanned the then-running local API, worker, scheduler, frontend and PostgreSQL image bytes; reports are `backend/var/phase65/phase9-trivy/{api,worker,scheduler,frontend,postgres}.json`.
+
+| Image | Total | High | Critical | Reported fixed-version coverage |
+| --- | ---: | ---: | ---: | --- |
+| API | 259 | 55 | 0 | Debian OS 0/255; Python 3/4 |
+| Worker, then running image | 272 | 54 | 0 | Debian OS 0/259; Python 12/13 |
+| Scheduler | 268 | 54 | 0 | Debian OS 0/255; Python 12/13 |
+| Frontend | 81 | 22 | 0 | Alpine OS 43/43; Caddy binary 35/38 |
+| PostgreSQL | 159 | 73 | 1 | Alpine OS 92/92; `gosu` Go binary 67/67 |
+
+The PostgreSQL critical is CVE-2025-68121 in Go TLS resumption inside `gosu`; this privilege-drop executable has no expected TLS use, but the scanner finding remains open. Pillow 13.0.0/CVE-2026-137940 remains an unfixed Python match and the app does not call the affected ImageMath operation. Debian 13.8 OS findings had no fixed version in this feed. A new worker image was built from current source after the scan, but approval review blocked its recreation and rescan. A proposed frontend Alpine update was reverted because it could not be built and tested. PostgreSQL was not upgraded without a controlled compatibility and rollback check. **The image-security release gate remains open.**
