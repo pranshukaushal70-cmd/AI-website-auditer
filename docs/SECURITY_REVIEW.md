@@ -1,5 +1,12 @@
 # Security review — 2026-12-27
 
+
+## Phase 10 release-gate update — 2027-01-02
+
+[Current deployment gate and provider architecture](PHASE10_DEPLOYMENT_PREPARATION.md). Pillow 13.1.0 was published today and is now directly pinned in `backend/requirements.txt` to replace ReportLab's transitive 13.0.0. The earlier statement that no fixed release exists describes the Phase 9 scan date, not the current package index. A running-image rebuild, dependency rescan and compatibility check are required before marking CVE-2026-137940 resolved in containers. The PostgreSQL `gosu` critical and Caddy Go-binary findings remain open. The local ingress is intentionally loopback-only; no trusted public ingress or offsite backup/key-custody system has passed review. Public deployment remains blocked.
+
+The 2027-01-02 compatibility check passed **373 backend tests, two Windows skips** with Pillow 13.1.0. A separate Linux API verification image built successfully and reports Pillow 13.1.0; full resolved `pip-audit` found no known vulnerabilities. Fresh Trivy on that image found **258** matches (55 high, zero critical) and no Pillow match. Running API/worker/scheduler containers still use earlier image bytes, so the active stack retains its earlier advisory status until independently rebuilt and rescanned.
+
 ## Phase 8 current release boundary — 2027-01-01
 
 Local host, origin, CSP, cookie and forwarded-scheme probes passed in the isolated TLS stack; 114 focused security tests passed. The crawler's Docker firewall and URL/DNS/redirect validation protect tested destinations. A separate credential-free browser namespace and subresource policy are absent, so rendering remains disabled. Public proxy/client-IP integrity, external TLS/secret rotation and independent perimeter testing remain open. The full npm audit is now zero, while pip-audit still reports the unfixed Pillow advisory. Trivy found substantial base-image findings, including one critical PostgreSQL Go-binary finding; see `PHASE8_IMAGE_SECURITY.md`. No credential was committed and no public service was exposed. These controls and gaps do not justify a production-ready claim.

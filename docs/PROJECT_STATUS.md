@@ -1,5 +1,10 @@
 # Project status — 2026-12-27
 
+
+## Phase 10 preparation — 2027-01-02
+
+The [Phase 10 deployment plan](PHASE10_DEPLOYMENT_PREPARATION.md) compares current official free-hosting limits and defines a reduced demonstration proposal and the full always-on target. The running five-service Docker profile remains healthy and loopback-only. Public deployment is **no-go** because the current launcher/guard refuse public clients, the reduced free mode is not implemented, and public ingress, image, backup and operational gates remain open. Pillow 13.1.0 became available today and is pinned for local compatibility verification; running image remediation requires a rebuild and fresh scan. No account or cloud resource was created.
+
 ## Current Phase 8 status — 2027-01-01
 
 The current D-drive `main` repository has verified local PostgreSQL, durable at-least-once jobs, two healthy five-service Docker test stacks, firewall-constrained worker crawling, local TLS and restore drills. Phase 8 cleared the npm audit through compatible development-tool updates, added a checksummed SQLite backup rotation command, corrected a real-site freshness false positive and reran it in the rebuilt worker. Final nonoverlapping suites passed 559 backend/engine/evaluation tests with two Windows skips and 42 frontend tests. The newest actual-stack smoke verified a two-user authenticated audit and tenant denial; the broader Phase 7 workflow remains recorded separately. See `PHASE8_FINAL_TESTING.md` and `PHASE8_RELEASE_READINESS.md`.

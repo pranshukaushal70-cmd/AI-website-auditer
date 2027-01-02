@@ -1,5 +1,8 @@
 # Backup and recovery
 
+
+**Phase 10 deployment gate:** The Phase 9 encrypted synthetic PostgreSQL dump and new-database schema-11 restoration prove local mechanics. A public profile still requires an automatic schedule, retention, independently controlled encryption key, authorized offsite storage, alerts and periodic restore drills. [Phase 10 plan](PHASE10_DEPLOYMENT_PREPARATION.md). No private data was uploaded.
+
 ## SQLite
 
 Run from `backend` with the application data on a durable drive:

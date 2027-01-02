@@ -1,5 +1,8 @@
 # Deployment preparation — no deployment performed
 
+
+For the current provider comparison, credential-free template, gated reduced profile and full-service target, use [Phase 10 deployment preparation](PHASE10_DEPLOYMENT_PREPARATION.md). The following material records earlier release requirements and is not an executable public deployment recipe.
+
 ## Required before public service
 
 Place the built React assets and FastAPI API behind an HTTPS reverse proxy that terminates TLS, enforces a fixed host allowlist, caps request sizes, and forwards only trusted proxy metadata. Run migrations before accepting traffic and require readiness checks for API, database, worker, and scheduler. Configure the PostgreSQL URL, `BRAND_PLATFORM_JOB_MODE=durable`, worker concurrency and job limits, session cookie security, and CORS origins from a protected environment. Run the separate worker and scheduler described in `BACKGROUND_WORKERS.md`. Give crawler workers a separate account and constrained outbound network; keep browser rendering off until subresource isolation has been verified. Back up PostgreSQL to protected offsite storage and rehearse restore to an empty database. Rollback requires stopping writes, selecting the preserved prior database, and reverting the application image after schema compatibility review.

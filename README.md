@@ -1,5 +1,8 @@
 # Brand AI-Readiness Audit - Agent Skill Marketplace
 
+
+**Phase 10 deployment preparation:** [provider comparison, two profiles, release gate and operator steps](docs/PHASE10_DEPLOYMENT_PREPARATION.md). The five-service application is verified for a local Docker demonstration. Public cloud deployment remains blocked by the loopback-only ingress, absent reduced free-hosting job mode, image advisories and unverified offsite operations. No cloud resources have been created.
+
 The local platform combines a bounded, robots-aware website audit engine with a FastAPI API, an authenticated React workspace, evidence-linked recommendations, reports, competitor comparisons and scheduled monitoring. PostgreSQL with separate worker/scheduler processes is available for isolated Docker use; SQLite remains the lightweight local option. Diagnostic scores describe observed website signals, not measured search rankings or AI citation probabilities. Public deployment and browser rendering remain disabled while critical release gates are open.
 
 Actual localhost Docker screenshots captured on 2027-01-01:
