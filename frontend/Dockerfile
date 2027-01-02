@@ -6,6 +6,7 @@ COPY . .
 RUN npm run build
 
 FROM caddy:2-alpine
+RUN apk upgrade --no-cache
 COPY --from=build /app/dist /srv
 COPY Caddyfile /etc/caddy/Caddyfile
 RUN addgroup -S -g 10001 brand && adduser -S -D -u 10001 -G brand brand && \
